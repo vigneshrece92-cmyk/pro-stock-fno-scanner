@@ -951,6 +951,29 @@ HTML_PAGE = """<!DOCTYPE html>
             backdrop-filter: blur(12px);
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
+        /* Custom sleek dark scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #030712;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+        /* Hide ugly Windows scrollbars on horizontal tabs bar */
+        #tabs {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        #tabs::-webkit-scrollbar {
+            display: none;
+        }
     </style>
 </head>
 <body class="min-h-screen">
@@ -1233,9 +1256,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <button id="tabBtnAll" onclick="setHorizon('ALL', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold transition-all text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
                     <span id="tabAllText">All Breakouts (<span id="tabCountAll">83</span>)</span>
                 </button>
-                <button id="tabBtnFailed" onclick="setHorizon('FAILED', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold text-rose-400 hover:text-white hover:bg-rose-950/60 border border-rose-900/50 transition-all whitespace-nowrap flex items-center gap-1.5">
-                    <span id="tabFailedText">⚠️ Screened Failed (<span id="tabCountFailed">20</span>)</span>
-                </button>
+
                 <button id="tabBtnCup" onclick="setHorizon('CUP', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap flex items-center gap-1.5">
                     <span id="tabCupText">🏆 Cup & Handle (<span id="tabCountCup">34</span>)</span>
                 </button>
@@ -1293,6 +1314,10 @@ HTML_PAGE = """<!DOCTYPE html>
 
                 <!-- 1-Click Pro Export Tools -->
                 <div class="flex items-center gap-2">
+                    <button onclick="openFailedSetupsModal()" title="View quarantined failed setups (SL hit / dropped below pivot)" class="px-3 py-2 rounded-xl bg-rose-950/30 border border-rose-800/40 hover:border-rose-500/50 text-xs font-bold text-rose-300 hover:text-white flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-all shadow-sm">
+                        <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-400"></i>
+                        <span>Screened Failed (<span id="statFailedCount">20</span>)</span>
+                    </button>
                     <button onclick="copyTradingViewWatchlist()" title="Copy all currently filtered tickers formatted for TradingView watchlist (NSE:TICKER)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-blue-500/50 text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-all shadow-sm">
                         <i data-lucide="clipboard-copy" class="w-3.5 h-3.5 text-blue-400"></i> TV Watchlist
                     </button>
@@ -3444,7 +3469,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
             let filtered = sourceList.filter(item => {
                 let matchHorizon = false;
-                if (activeHorizon === 'ALL') matchHorizon = true;
+                if (activeHorizon === 'ALL' || activeHorizon === 'FAILED') matchHorizon = true;
                 else if (activeHorizon === 'APLUS') matchHorizon = isAPlus(item);
                 else if (activeHorizon === 'CUP') matchHorizon = (item.setup_name && (item.setup_name.includes('Cup & Handle') || item.setup_name.includes('Inverted Cup'))) || (item.pattern && (item.pattern.includes('Cup') || item.pattern.includes('Inverted')));
                 else if (activeHorizon === 'TRIPLE') matchHorizon = item.is_triple;
@@ -5135,6 +5160,7 @@ HTML_PAGE = """<!DOCTYPE html>
             if (document.getElementById('tabCountGamma')) document.getElementById('tabCountGamma').innerText = fullData.filter(i => (i.gamma_score >= 7.5 || i.gamma_blast)).length;
             if (document.getElementById('tabCountCamarilla')) document.getElementById('tabCountCamarilla').innerText = fullData.filter(i => (i.camarilla_h4 || i.camarilla_l4 || i.is_camarilla)).length;
             if (document.getElementById('tabCountFailed')) document.getElementById('tabCountFailed').innerText = failedSet.length;
+            if (document.getElementById('statFailedCount')) document.getElementById('statFailedCount').innerText = failedSet.length;
             if (document.getElementById('tabCountShockers')) document.getElementById('tabCountShockers').innerText = activeSet.filter(i => (i.rvol >= 3.0 || i.is_shocker)).length;
         }
 
@@ -7327,7 +7353,69 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 drawOrderFlowCanvas();
             }
         };
-    </script>
+    
+        function openFailedSetupsModal() {
+            const isBull = (currentMarketMode === 'BULLISH');
+            const failedList = isBull ? (failedBreakouts || []) : (failedBreakdowns || []);
+            const countEl = document.getElementById('failedModalCount');
+            if (countEl) countEl.innerText = `${failedList.length} Stocks Excluded`;
+
+            const listEl = document.getElementById('failedModalList');
+            if (listEl) {
+                if (failedList.length === 0) {
+                    listEl.innerHTML = `
+                    <div class="p-8 text-center text-slate-400">
+                        <i data-lucide="check-circle-2" class="w-8 h-8 text-emerald-400 mx-auto mb-2"></i>
+                        <p class="text-sm font-bold text-white">Zero Failed Setups Detected</p>
+                        <p class="text-xs text-slate-400 mt-1">All scanned breakout stocks are currently holding above their stop losses.</p>
+                    </div>`;
+                } else {
+                    listEl.innerHTML = failedList.map(item => {
+                        const cName = item.company_name || getCompanyName(item.symbol);
+                        const sl = item.stock_trade ? item.stock_trade.sl : 'N/A';
+                        const res = item.resistance || item.pivot || item.base_floor || 'N/A';
+                        return `
+                        <div class="p-4 rounded-2xl bg-slate-900/90 border border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:border-rose-900/60 transition-all">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-base font-black text-white">${item.symbol}</span>
+                                    <span class="text-[10px] px-2 py-0.5 rounded font-extrabold bg-rose-950/80 text-rose-300 border border-rose-800/50">FAILED BREAKOUT</span>
+                                    <span class="text-xs text-slate-400">${cName}</span>
+                                </div>
+                                <div class="text-xs font-bold text-rose-400 mt-1 flex items-center gap-1.5">
+                                    <i data-lucide="alert-octagon" class="w-3.5 h-3.5 text-rose-400 shrink-0"></i>
+                                    <span>${item.fail_reason || 'Stop Loss Breached'}</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-4 text-xs font-mono text-right shrink-0">
+                                <div>
+                                    <span class="text-[10px] text-slate-500 block uppercase">Spot CMP</span>
+                                    <span class="font-bold text-slate-200">₹${item.cmp}</span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-slate-500 block uppercase">Pivot Res</span>
+                                    <span class="font-bold text-slate-400">₹${res}</span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-slate-500 block uppercase">Stop Loss</span>
+                                    <span class="font-bold text-rose-400">₹${sl}</span>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-[11px] font-extrabold uppercase">
+                                    Quarantined
+                                </span>
+                            </div>
+                        </div>`;
+                    }).join('');
+                }
+                lucide.createIcons();
+            }
+            document.getElementById('failedModal').classList.remove('hidden');
+        }
+
+        function closeFailedSetupsModal() {
+            document.getElementById('failedModal').classList.add('hidden');
+        }
+</script>
 
     <!-- GEOPOLITICAL WAR & US-IRAN MISSILE IMPACT MODAL -->
     <div id="warModal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
@@ -7653,6 +7741,43 @@ Strategy: Institutional Two-Way Systematic Execution`;
         </div>
     </div>
 
+
+    <!-- MODAL: ⚠️ SCREENED FAILED SETUPS AUDIT -->
+    <div id="failedModal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="glass-card bg-slate-950 border border-slate-800 rounded-3xl max-w-4xl w-full p-6 md:p-8 space-y-6 max-h-[90vh] overflow-y-auto shadow-2xl relative">
+            <div class="flex justify-between items-start border-b border-slate-800 pb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center">
+                        <i data-lucide="shield-alert" class="w-5 h-5 text-rose-400"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-white flex items-center gap-2">
+                            <span>Quarantined Failed Setups</span>
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30" id="failedModalCount">20 Stocks</span>
+                        </h3>
+                        <p class="text-xs text-slate-400">These stocks breached stop-losses or dropped below pivot resistance and are <b>strictly excluded</b> from active trade feeds.</p>
+                    </div>
+                </div>
+                <button onclick="closeFailedSetupsModal()" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-all">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Failed Items Table / List -->
+            <div id="failedModalList" class="space-y-3">
+                <!-- Dynamically populated via JS -->
+            </div>
+
+            <div class="flex items-center justify-between pt-4 border-t border-slate-800 flex-wrap gap-3">
+                <div class="text-xs text-slate-400">
+                    💡 <b>Institutional Rule:</b> Never enter a stock once its pivot or SL is violated.
+                </div>
+                <button onclick="closeFailedSetupsModal()" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl transition-all">
+                    Close Audit
+                </button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
 """
