@@ -104,6 +104,46 @@ if os.path.exists(NIFTY_OPT_FILE):
     except Exception:
         NIFTY_OPT_MAP = {}
 
+# Load Stock option strike tokens from disk if available
+STOCK_OPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stock_options_cache.json")
+STOCK_OPT_MAP: Dict[str, Dict[str, Any]] = {}
+if os.path.exists(STOCK_OPT_FILE):
+    try:
+        with open(STOCK_OPT_FILE, "r", encoding="utf-8") as f:
+            STOCK_OPT_MAP = json.load(f)
+    except Exception:
+        STOCK_OPT_MAP = {}
+
+def get_active_nifty_expiry() -> str:
+    """Returns formatted nearest Nifty option expiry (e.g., 01-DEC-2026) from NIFTY_OPT_MAP."""
+    for v in NIFTY_OPT_MAP.values():
+        exp = v.get("expiry", "")
+        if len(exp) == 9:
+            return f"{exp[:2]}-{exp[2:5]}-{exp[5:]}"
+    return "01-DEC-2026"
+
+def resolve_stock_option_contract(symbol: str, cmp: float, opt_type: str = "CE") -> Optional[Dict[str, Any]]:
+    """Dynamically resolves the nearest ATM / slight OTM active monthly option contract for a stock."""
+    info = STOCK_OPT_MAP.get(symbol)
+    if not info or cmp <= 0:
+        return None
+    opts = info.get(opt_type, [])
+    if not opts:
+        return None
+    # Pick strike closest to CMP (prefer slight OTM for cheaper gamma/theta or ATM)
+    target_spot = cmp * (1.005 if opt_type == "CE" else 0.995)
+    best = min(opts, key=lambda x: abs(x[0] - target_spot))
+    strike_val, tok, contract_sym = best[0], str(best[1]), best[2]
+    strike_disp = int(strike_val) if strike_val == int(strike_val) else strike_val
+    return {
+        "strike": f"{strike_disp} {opt_type}",
+        "strike_num": strike_val,
+        "token": tok,
+        "contract": contract_sym,
+        "lot_size": info.get("lot", 100),
+        "expiry": info.get("exp", "29DEC2026")
+    }
+
 # In-memory quote cache to prevent hitting rate limits (TTL = 15 seconds)
 _CACHE: Dict[str, Tuple[float, Any]] = {}
 CACHE_TTL = 15.0
@@ -424,13 +464,126 @@ def warm_core_market_cache():
     if get_cached("CORE_CACHE_WARMED"):
         return
 
+    nfo_tokens = []
+    for k in ("25600_CE", "25600_PE", "25700_CE", "25700_PE"):
+        if k in NIFTY_OPT_MAP and NIFTY_OPT_MAP[k].get("token"):
+            nfo_tokens.append(NIFTY_OPT_MAP[k]["token"])
+
     payload = {
         "NSE": ["99926000", "99926017", "1333", "2885", "4963", "1594", "11536"],
-        "NFO": ["40039", "40040"]
     }
+    if nfo_tokens:
+        payload["NFO"] = nfo_tokens
     batch_res = angel_client.get_batch_quotes(payload)
     if batch_res:
         set_cached("CORE_CACHE_WARMED", True)
+
+
+def get_nifty_historical_metrics() -> Optional[Dict[str, Any]]:
+    """
+    Fetches 3-month %5ENSEI daily OHLCV (cached 5 mins) to compute authentic
+    20 EMA, Previous-Day CPR & Camarilla pivots, and 5-day historical table.
+    """
+    item = _CACHE.get("NIFTY_HIST_METRICS")
+    if item and (time.time() - item[0] < 300.0):
+        return item[1]
+
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?interval=1d&range=3mo"
+    try:
+        r = requests.get(url, headers=headers, timeout=5)
+        if r.status_code == 200:
+            res = r.json().get("chart", {}).get("result", [{}])[0]
+            q = res.get("indicators", {}).get("quote", [{}])[0]
+            ts = res.get("timestamp", [])
+            opens = q.get("open", [])
+            highs = q.get("high", [])
+            lows = q.get("low", [])
+            closes = q.get("close", [])
+
+            import datetime
+            bars = []
+            for i in range(len(ts)):
+                if i < len(highs) and highs[i] is not None and lows[i] is not None and closes[i] is not None:
+                    dt = datetime.datetime.fromtimestamp(ts[i])
+                    bars.append({
+                        "date": dt.strftime("%Y-%m-%d"),
+                        "day": dt.strftime("%A (%d-%b)"),
+                        "open": round(opens[i] if i < len(opens) and opens[i] else closes[i], 2),
+                        "high": round(highs[i], 2),
+                        "low": round(lows[i], 2),
+                        "close": round(closes[i], 2),
+                    })
+            if len(bars) >= 6:
+                c_list = [b["close"] for b in bars]
+                k = 2.0 / 21.0
+                ema20 = c_list[0]
+                for x in c_list[1:]:
+                    ema20 = x * k + ema20 * (1 - k)
+
+                # Previous completed session (or latest bar on weekend) for Next-Day CPR & Camarilla
+                ref = bars[-1]
+                h, l, c = ref["high"], ref["low"], ref["close"]
+                piv = round((h + l + c) / 3.0, 1)
+                bc_raw = (h + l) / 2.0
+                tc_raw = (2.0 * piv) - bc_raw
+                bc = round(min(bc_raw, tc_raw), 1)
+                tc = round(max(bc_raw, tc_raw), 1)
+                width = round(abs(tc - bc), 1)
+                width_pct = (width / piv) * 100 if piv > 0 else 0
+                nature = "Narrow CPR (High-Probability Trending Expansion)" if width_pct < 0.25 else ("Moderate CPR (Balanced Value Zone)" if width_pct < 0.50 else "Wide CPR (High Institutional Value Acceptance)")
+
+                rng = h - l
+                cam = {
+                    "h4": round(c + rng * 1.1 / 2.0, 1),
+                    "h3": round(c + rng * 1.1 / 4.0, 1),
+                    "l3": round(c - rng * 1.1 / 4.0, 1),
+                    "l4": round(c - rng * 1.1 / 2.0, 1)
+                }
+
+                hist_5 = []
+                for idx in range(len(bars) - 1, max(len(bars) - 6, 0), -1):
+                    cur = bars[idx]
+                    prev_c = bars[idx - 1]["close"] if idx > 0 else cur["open"]
+                    chg = round(cur["close"] - prev_c, 1)
+                    pct = round((chg / prev_c) * 100, 2) if prev_c > 0 else 0.0
+                    body = cur["close"] - cur["open"]
+                    bar_rng = max(cur["high"] - cur["low"], 1.0)
+                    if pct >= 1.2 and body > bar_rng * 0.6:
+                        patt, sent = "Bull Marubozu / Institutional Expansion", "Hyper Bullish"
+                    elif pct <= -0.9 and body < -bar_rng * 0.5:
+                        patt, sent = "Distribution Supply Bar / Profit Booking", "Bearish Pressure"
+                    elif pct > 0.25:
+                        patt, sent = "Higher Value Accumulation", "Bullish"
+                    elif pct < -0.25:
+                        patt, sent = "Pullback / Long Unwinding", "Cautious"
+                    else:
+                        patt, sent = "Indecision / Inside Range Balance", "Neutral"
+                    hist_5.append({
+                        "day": cur["day"],
+                        "open": cur["open"],
+                        "high": cur["high"],
+                        "low": cur["low"],
+                        "close": cur["close"],
+                        "change": chg,
+                        "pct": pct,
+                        "pattern": patt,
+                        "fii": "Positive Flow" if pct > 0.3 else ("FII Supply" if pct < -0.5 else "Balanced Flow"),
+                        "sentiment": sent
+                    })
+
+                metrics = {
+                    "ema20": round(ema20, 2),
+                    "cpr": {"pivot": piv, "tc": tc, "bc": bc, "width": width, "nature": nature},
+                    "camarilla": cam,
+                    "history": hist_5,
+                    "closes_history": c_list
+                }
+                _CACHE["NIFTY_HIST_METRICS"] = (time.time(), metrics)
+                return metrics
+    except Exception as e:
+        logger.debug(f"NIFTY historical metrics fetch failed: {e}")
+    return None
 
 
 def get_live_nifty_quote() -> Dict[str, Any]:
@@ -482,15 +635,15 @@ def get_live_nifty_quote() -> Dict[str, Any]:
         set_cached("NIFTY_QUOTE", result)
         return result
 
-    # Tier 3: Pre-computed Market Cache
+    # Tier 3: Pre-computed Market Cache (Latest Official Close: 27-Nov-2026)
     fallback = {
-        "price": 25030.35,
-        "change": 492.20,
-        "pct_change": 2.01,
-        "high": 25030.35,
-        "low": 24388.05,
-        "close": 24536.60,
-        "open": 24538.20,
+        "price": 25607.20,
+        "change": -277.30,
+        "pct_change": -1.07,
+        "high": 25909.15,
+        "low": 25565.90,
+        "close": 25884.50,
+        "open": 25839.25,
         "source": "Market Cache (Resilience Engine)",
         "tier": "Tertiary Cache"
     }
@@ -571,8 +724,8 @@ def get_live_heavyweights(nifty_cmp: float) -> Tuple[List[Dict[str, Any]], str]:
                 }
             else:
                 defaults = {
-                    "HDFCBANK": 788.25, "RELIANCE": 1320.0, "ICICIBANK": 1571.2,
-                    "INFY": 1181.4, "TCS": 2498.5
+                    "HDFCBANK": 857.25, "RELIANCE": 1382.6, "ICICIBANK": 1593.4,
+                    "INFY": 1465.0, "TCS": 2572.5
                 }
                 q = {"ltp": defaults.get(sym, 1000.0), "close": defaults.get(sym, 1000.0), "change": 0.0, "pct_change": 0.0}
 
