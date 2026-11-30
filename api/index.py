@@ -3395,17 +3395,20 @@ HTML_PAGE = """<!DOCTYPE html>
 
         function isAPlus(item) {
             if (item.is_failed) return false;
+            const emaDist = item.ema20 ? (((item.cmp - item.ema20) / item.ema20) * 100) : 0;
             if (currentMarketMode === 'BULLISH') {
                 const isFresh = (item.pct_dist >= -0.9 && item.pct_dist <= 3.5);
                 const isGoodVol = item.rvol >= 1.15;
                 const isGoodRsi = item.rsi >= 56.0 && item.rsi <= 84.0;
                 const aboveEma = !item.ema20 || (item.cmp >= item.ema20 * 0.995);
-                return isFresh && isGoodVol && isGoodRsi && aboveEma;
+                const notStretched = emaDist <= 8.5;
+                return isFresh && isGoodVol && isGoodRsi && aboveEma && notStretched;
             } else {
                 const isFresh = (item.pct_dist <= 1.8);
                 const isGoodVol = item.rvol >= 1.10;
                 const isWeakRsi = item.rsi <= 46.0;
-                return isFresh && isGoodVol && isWeakRsi;
+                const notStretched = emaDist >= -8.5;
+                return isFresh && isGoodVol && isWeakRsi && notStretched;
             }
         }
 
@@ -3676,8 +3679,24 @@ HTML_PAGE = """<!DOCTYPE html>
                                 ${levelInfoHtml}
                                 <span>&bull;</span>
                                 <span class="text-slate-400">${item.sector}</span>
-                                ${item.ema20 ? `<span>&bull;</span><span class="mono text-[11px] font-bold ${item.cmp >= item.ema20 ? 'text-emerald-400' : 'text-rose-400'}">20 EMA: ₹${item.ema20}</span>` : ''}
+                                ${item.ema20 ? (() => {
+                                    const eDist = (((item.cmp - item.ema20) / item.ema20) * 100).toFixed(1);
+                                    const eSign = Number(eDist) >= 0 ? '+' : '';
+                                    return `<span>&bull;</span><span class="mono text-[11px] font-bold ${item.cmp >= item.ema20 ? 'text-emerald-400' : 'text-rose-400'}">20 EMA: ₹${item.ema20} (${eSign}${eDist}%)</span>`;
+                                })() : ''}
                             </div>
+                            ${(() => {
+                                if (!item.ema20 || item.is_failed) return '';
+                                const eDist = ((item.cmp - item.ema20) / item.ema20) * 100;
+                                if ((isBull && eDist >= 8.0) || (!isBull && eDist <= -8.0)) {
+                                    return `
+                                    <div class="mt-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/35 flex items-center gap-2 text-amber-300 text-[11px] font-bold">
+                                        <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+                                        <span>Extended ${eDist >= 0 ? '+' : ''}${eDist.toFixed(1)}% from 20 EMA — Late-stage flag; wait for pullback or confirmed close</span>
+                                    </div>`;
+                                }
+                                return '';
+                            })()}
                         </div>
                         <div class="text-right">
                             <div class="text-[10px] font-bold text-emerald-400 font-mono uppercase flex items-center justify-end gap-1">
