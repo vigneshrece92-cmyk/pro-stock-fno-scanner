@@ -1254,7 +1254,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <div class="text-[11px] text-slate-500 mt-1" id="statTotalSub">From 218 F&O Stocks</div>
             </div>
 
-            <div class="glass-card p-4 rounded-2xl border border-amber-500/20 bg-amber-500/5">
+            <div class="glass-card p-4 rounded-2xl border border-amber-500/20 bg-amber-500/5 cursor-pointer hover:border-amber-400/70 active:scale-[0.98] transition-all" onclick="document.getElementById('tabBtnCup').click()">
                 <div class="flex justify-between items-center text-slate-400 mb-2">
                     <span class="text-xs font-semibold uppercase text-amber-400" id="statCupLabel">🏆 Cup & Handle</span>
                     <i data-lucide="award" class="w-4 h-4 text-amber-400" id="statCupIcon"></i>
@@ -1263,7 +1263,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <div class="text-[11px] text-slate-500 mt-1" id="statCupSub">High-Conviction Base</div>
             </div>
 
-            <div class="glass-card p-4 rounded-2xl">
+            <div class="glass-card p-4 rounded-2xl cursor-pointer hover:border-cyan-400/70 active:scale-[0.98] transition-all" onclick="document.getElementById('tabBtnMonthly').click()">
                 <div class="flex justify-between items-center text-slate-400 mb-2">
                     <span class="text-xs font-semibold uppercase" id="statMonthlyLabel">Monthly Base</span>
                     <i data-lucide="trending-up" class="w-4 h-4 text-cyan-400" id="statMonthlyIcon"></i>
@@ -1272,7 +1272,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <div class="text-[11px] text-slate-500 mt-1" id="statMonthlySub">Multi-Month Swings</div>
             </div>
 
-            <div class="glass-card p-4 rounded-2xl">
+            <div class="glass-card p-4 rounded-2xl cursor-pointer hover:border-indigo-400/70 active:scale-[0.98] transition-all" onclick="document.getElementById('tabBtnWeekly').click()">
                 <div class="flex justify-between items-center text-slate-400 mb-2">
                     <span class="text-xs font-semibold uppercase" id="statWeeklyLabel">Weekly Swings</span>
                     <i data-lucide="calendar" class="w-4 h-4 text-indigo-400" id="statWeeklyIcon"></i>
@@ -1281,7 +1281,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <div class="text-[11px] text-slate-500 mt-1" id="statWeeklySub">Consolidation Pivots</div>
             </div>
 
-            <div class="glass-card p-4 rounded-2xl">
+            <div class="glass-card p-4 rounded-2xl cursor-pointer hover:border-emerald-400/70 active:scale-[0.98] transition-all" onclick="document.getElementById('tabBtnDaily').click()">
                 <div class="flex justify-between items-center text-slate-400 mb-2">
                     <span class="text-xs font-semibold uppercase" id="statDailyLabel">Daily F&O</span>
                     <i data-lucide="zap" class="w-4 h-4 text-emerald-400" id="statDailyIcon"></i>
@@ -1309,13 +1309,13 @@ HTML_PAGE = """<!DOCTYPE html>
                 <button id="tabBtnCup" onclick="setHorizon('CUP', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap flex items-center gap-1.5">
                     <span id="tabCupText">🏆 Cup & Handle (<span id="tabCountCup">34</span>)</span>
                 </button>
-                <button onclick="setHorizon('Monthly Holding', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap">
+                <button id="tabBtnMonthly" onclick="setHorizon('Monthly Holding', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap">
                     Monthly Base
                 </button>
-                <button onclick="setHorizon('Weekly Holding', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap">
+                <button id="tabBtnWeekly" onclick="setHorizon('Weekly Holding', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap">
                     Weekly Holding
                 </button>
-                <button onclick="setHorizon('Daily / Intraday', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap">
+                <button id="tabBtnDaily" onclick="setHorizon('Daily / Intraday', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap">
                     Daily Fast F&O
                 </button>
                 <button id="tabBtnTriple" onclick="setHorizon('TRIPLE', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-indigo-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap flex items-center gap-1.5">
@@ -3512,6 +3512,9 @@ HTML_PAGE = """<!DOCTYPE html>
                     targetBtn.classList.add('bg-rose-600', 'text-white', 'shadow-lg', 'shadow-rose-600/30');
                 } else {
                     targetBtn.classList.add('bg-emerald-500', 'text-black');
+                }
+                if (typeof targetBtn.scrollIntoView === 'function') {
+                    targetBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                 }
             }
             applyFilters();
