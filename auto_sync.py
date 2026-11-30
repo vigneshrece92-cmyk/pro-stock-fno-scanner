@@ -356,12 +356,12 @@ def resolve_option(sym, cmp, opt_type, stock_opts_cache, nse_opts_bhav):
         'source': src
     }
 
-def scan_symbol(s, fno_tokens, stock_opts_cache, nse_opts_bhav, nse_futs_bhav):
+def scan_symbol(s, fno_tokens, stock_opts_cache, nse_opts_bhav, nse_futs_bhav, nifty_ret5=0.0, nifty_ret20=0.0):
     try:
         url = f'https://query1.finance.yahoo.com/v8/finance/chart/{s}.NS?interval=1d&range=3mo'
         raw = http_get_bytes(url, timeout=8)
         if not raw:
-            return (None, None)
+            return (None, None, None)
         res = json.loads(raw.decode('utf-8', errors='ignore'))['chart']['result'][0]
         meta = res['meta']
         q = res['indicators']['quote'][0]
@@ -379,7 +379,7 @@ def scan_symbol(s, fno_tokens, stock_opts_cache, nse_opts_bhav, nse_futs_bhav):
             v.append(cur_v)
 
         if len(c) < 25:
-            return (None, None)
+            return (None, None, None)
 
         cmp = float(regular_price if regular_price else c[-1])
         # Corporate-action / Yahoo split guard (e.g. TECHM 2x anomaly)
@@ -567,14 +567,67 @@ def scan_symbol(s, fno_tokens, stock_opts_cache, nse_opts_bhav, nse_futs_bhav):
                     "option_trade": d_opt_trade
                 }
 
-        return (breakout_result, breakdown_result)
+        # Compute Institutional Pro Metrics across all 218 stocks (NR7, Volatility Squeeze, RS vs Nifty, Futures Buildup)
+        ranges7 = [h[idx] - l[idx] for idx in range(-7, 0)]
+        is_nr7 = (len(ranges7) == 7 and ranges7[-1] <= min(ranges7) * 1.001)
+        is_inside_bar = (len(h) >= 2 and h[-1] <= h[-2] and l[-1] >= l[-2])
+        atr5 = sum(ranges7[-5:]) / 5.0
+        atr20 = sum(h[idx] - l[idx] for idx in range(-20, 0)) / 20.0
+        squeeze_ratio = round(atr5 / atr20, 2) if atr20 > 0 else 1.0
+        ema20_dist = round(((cmp - ema20) / ema20) * 100, 2) if ema20 > 0 else 0.0
+        ret5 = round(((cmp - c[-6]) / c[-6]) * 100, 2) if len(c) >= 6 and c[-6] > 0 else 0.0
+        ret20 = round(((cmp - c[-21]) / c[-21]) * 100, 2) if len(c) >= 21 and c[-21] > 0 else 0.0
+        rs_5d = round(ret5 - nifty_ret5, 2)
+        rs_20d = round(ret20 - nifty_ret20, 2)
+        day_chg = fut_info.get('pct_chg') if fut_info else (round(((cmp - c[-2]) / c[-2]) * 100, 2) if len(c) >= 2 and c[-2] > 0 else 0.0)
+        if day_chg > 0 and oi_chg > 0:
+            buildup = 'LONG_BUILD'
+        elif day_chg > 0 and oi_chg <= 0:
+            buildup = 'SHORT_COVER'
+        elif day_chg < 0 and oi_chg > 0:
+            buildup = 'SHORT_BUILD'
+        else:
+            buildup = 'LONG_UNWIND'
+
+        ce_opt = resolve_option(s, cmp, 'CE', stock_opts_cache, nse_opts_bhav)
+        pe_opt = resolve_option(s, cmp, 'PE', stock_opts_cache, nse_opts_bhav)
+        lot_sz = ce_opt.get('lot_size') or pe_opt.get('lot_size') or fut_info.get('lot', 100)
+
+        universe_record = {
+            "symbol": s, "company_name": comp_name, "sector": get_sector(s), "eq_token": eq_tok,
+            "cmp": round(cmp, 2), "chg_pct": round(day_chg, 2), "h20": h20, "l20": l20, "h60": h60, "l60": l60,
+            "pct_h20": pct_from_high, "pct_l20": pct_from_low,
+            "pct_h60": round(((cmp - h60) / h60) * 100, 2) if h60 > 0 else 0.0,
+            "ema20": ema20, "ema50": ema50, "ema20_dist": ema20_dist,
+            "rsi": rsi, "rvol": rvol, "atr_pct": atr_pct,
+            "nr7": is_nr7, "inside_bar": is_inside_bar, "squeeze_ratio": squeeze_ratio,
+            "ret5": ret5, "ret20": ret20, "rs_5d": rs_5d, "rs_20d": rs_20d,
+            "oi_chg_pct": oi_chg, "buildup": buildup, "lot_size": lot_sz,
+            "ce": {"contract": ce_opt.get("contract", ""), "strike": ce_opt.get("strike", ""), "token": ce_opt.get("token", ""), "entry": ce_opt.get("entry", 0), "margin": ce_opt.get("margin_required", 0)} if ce_opt else {},
+            "pe": {"contract": pe_opt.get("contract", ""), "strike": pe_opt.get("strike", ""), "token": pe_opt.get("token", ""), "entry": pe_opt.get("entry", 0), "margin": pe_opt.get("margin_required", 0)} if pe_opt else {}
+        }
+
+        return (breakout_result, breakdown_result, universe_record)
     except Exception:
-        return (None, None)
+        return (None, None, None)
 
 def run_auto_sync():
     print("Starting PRO-LEVEL automated market scan across ALL NSE F&O stocks...")
     fno_tokens, stock_opts_cache = load_local_caches()
     nse_opts, nse_futs = fetch_nse_bhavcopy()
+
+    # Fetch Nifty 5D and 20D benchmark returns for true Relative Strength Alpha computation
+    nifty_ret5, nifty_ret20 = 0.0, 0.0
+    try:
+        n_raw = http_get_bytes('https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?interval=1d&range=3mo', timeout=8)
+        if n_raw:
+            nc = [x for x in json.loads(n_raw.decode('utf-8'))['chart']['result'][0]['indicators']['quote'][0]['close'] if x is not None]
+            if len(nc) >= 21:
+                nifty_ret5 = round(((nc[-1] - nc[-6]) / nc[-6]) * 100, 2)
+                nifty_ret20 = round(((nc[-1] - nc[-21]) / nc[-21]) * 100, 2)
+    except Exception:
+        pass
+    print(f"Benchmark NIFTY returns -> 5D: {nifty_ret5:+}% | 20D: {nifty_ret20:+}%")
 
     equity_symbols = sorted([
         s for s in (set(fno_tokens.keys()) | set(nse_opts.keys()))
@@ -583,22 +636,25 @@ def run_auto_sync():
     print(f"Scanning ALL {len(equity_symbols)} F&O equity stocks with 3M OHLCV & BhavCopy...")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
-        all_pairs = list(ex.map(lambda s: scan_symbol(s, fno_tokens, stock_opts_cache, nse_opts, nse_futs), equity_symbols))
+        all_pairs = list(ex.map(lambda s: scan_symbol(s, fno_tokens, stock_opts_cache, nse_opts, nse_futs, nifty_ret5, nifty_ret20), equity_symbols))
 
     breakout_matches = [p[0] for p in all_pairs if p and p[0]]
     breakdown_matches = [p[1] for p in all_pairs if p and p[1]]
+    universe_records = [p[2] for p in all_pairs if p and p[2]]
 
     # Sort breakouts: Fresh Live/Imminent high-conviction setups first, then Base Squeezes, then Pre-breakouts
     stage_rank = {"LIVE BREAKOUT": 0, "IMMINENT PIVOT": 1, "BASE SQUEEZE": 2, "PRE-BREAKOUT": 3}
     breakout_matches.sort(key=lambda x: (stage_rank.get(x['stage'], 4), -x['score'], -x['rvol'], -x['pct_dist']))
     breakdown_matches.sort(key=lambda x: (x['pct_dist'], -x['score'], -x['rvol']))
 
-    print(f"Found {len(breakout_matches)} Verified Bullish Breakouts & {len(breakdown_matches)} Verified Bearish Breakdowns.")
+    print(f"Found {len(breakout_matches)} Verified Bullish Breakouts, {len(breakdown_matches)} Verified Bearish Breakdowns, {len(universe_records)} Pro Universe records.")
 
     with open(os.path.join(BASE_DIR, 'authentic_dataset.json'), 'w', encoding='utf-8') as f:
         json.dump(breakout_matches, f, indent=2, ensure_ascii=True)
     with open(os.path.join(BASE_DIR, 'authentic_breakdowns.json'), 'w', encoding='utf-8') as f:
         json.dump(breakdown_matches, f, indent=2, ensure_ascii=True)
+    with open(os.path.join(BASE_DIR, 'api', 'universe_pro_scan.json'), 'w', encoding='utf-8') as f:
+        json.dump(universe_records, f, separators=(',', ':'), ensure_ascii=True)
 
     index_path = os.path.join(BASE_DIR, 'api', 'index.py')
     with open(index_path, 'r', encoding='utf-8') as f:

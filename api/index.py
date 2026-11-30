@@ -1013,11 +1013,11 @@ HTML_PAGE = """<!DOCTYPE html>
             background: #334155;
         }
         /* Hide ugly Windows scrollbars on horizontal tabs bar */
-        #tabs {
+        #tabs, .scrollbar-none {
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
-        #tabs::-webkit-scrollbar {
+        #tabs::-webkit-scrollbar, .scrollbar-none::-webkit-scrollbar {
             display: none;
         }
     </style>
@@ -1091,7 +1091,13 @@ HTML_PAGE = """<!DOCTYPE html>
             <button onclick="switchMainTab('macro_war')" id="tabBtn_macro_war" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95">
                 <i data-lucide="globe" class="w-4 h-4"></i> 🌍 Global Macro & War Room
             </button>
-            <button onclick="switchMainTab('catalysts')" id="tabBtn_catalysts" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95">
+            <button onclick="switchMainTab('pro_suite')" id="tabBtn_pro_suite" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-amber-300 hover:text-white hover:bg-slate-800/80 border border-amber-500/20 whitespace-nowrap active:scale-95">
+                <i data-lucide="cpu" class="w-4 h-4 text-amber-400"></i> 🏛️ Pro Multi-Scanners
+            </button>
+            <button onclick="switchMainTab('risk_desk')" id="tabBtn_risk_desk" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/20 whitespace-nowrap active:scale-95">
+                <i data-lucide="calculator" class="w-4 h-4 text-cyan-400"></i> 📐 Risk Desk & Trade Log
+            </button>
+            <button onclick="switchMainTab('catalysts')" id="tabBtn_catalysts" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap active:scale-95">
                 <i data-lucide="rss" class="w-4 h-4"></i> 📢 Corporate Catalyst Wire
             </button>
         </div>
@@ -1332,6 +1338,12 @@ HTML_PAGE = """<!DOCTYPE html>
                 </button>
                 <button id="tabBtnCamarilla" onclick="setHorizon('CAMARILLA', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-amber-400 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap flex items-center gap-1.5">
                     🎯 Camarilla H4/L4 (<span id="tabCountCamarilla">103</span>)
+                </button>
+                <button id="tabBtnPullback20" onclick="setHorizon('PULLBACK_20', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold text-cyan-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap flex items-center gap-1.5">
+                    📐 20 EMA Pullback (<span id="tabCountPullback20">0</span>)
+                </button>
+                <button id="tabBtnLowCap" onclick="setHorizon('LOW_CAP', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-bold text-teal-300 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap flex items-center gap-1.5">
+                    💎 Under ₹25k Lot (<span id="tabCountLowCap">0</span>)
                 </button>
                 <button id="tabBtnShockers" onclick="setHorizon('SHOCKERS', this)" class="tab-btn px-4 py-2 rounded-lg text-xs font-medium text-orange-400 hover:text-white hover:bg-slate-800 transition-all whitespace-nowrap flex items-center gap-1.5">
                     🔥 Vol Shockers &gt;3x (<span id="tabCountShockers">7</span>)
@@ -3178,6 +3190,190 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
 
         </div><!-- END view_catalysts -->
+
+        <!-- TAB 8: 🏛️ PRO MULTI-SCANNER QUANT SUITE (218 F&O UNIVERSE) -->
+        <div id="view_pro_suite" class="tab-view hidden space-y-6">
+
+            <!-- Header Banner -->
+            <div class="glass-card rounded-2xl p-6 border border-amber-500/30 bg-gradient-to-r from-slate-950 via-slate-900 to-amber-950/25 relative overflow-hidden shadow-2xl">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 mb-2 flex-wrap">
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">INSTITUTIONAL QUANT ENGINE</span>
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" id="proSuiteSourceBadge">218 F&O Stocks • Angel One Live</span>
+                        </div>
+                        <h2 class="text-2xl font-black text-white">🏛️ Pro Multi-Level F&amp;O Scanner Suite</h2>
+                        <p class="text-xs text-slate-400 mt-1">Real-time multi-factor screening across all 218 NSE F&amp;O equities: NR7 Volatility Coils, Golden 20 EMA Pullbacks, Relative Strength Alpha, Futures OI Quadrant, Multi-Month Highs, Budget Options &amp; Sector Rotation.</p>
+                    </div>
+                    <button onclick="loadProScanners(true)" id="proRefreshBtn" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-amber-500/20 active:scale-95">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="proRefreshIcon"></i> Run Full 218-Stock Quant Scan
+                    </button>
+                </div>
+            </div>
+
+            <!-- Level 1: Quant Breadth KPI Cards (All Clickable!) -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div onclick="setProSubScanner('nr7_squeeze')" class="glass-card p-4 rounded-2xl border border-orange-500/30 bg-orange-500/5 cursor-pointer hover:border-orange-400 active:scale-[0.98] transition-all">
+                    <div class="flex justify-between items-center text-orange-300 text-xs font-bold uppercase mb-1">
+                        <span>🔥 NR7 &amp; Vol Squeeze</span>
+                        <i data-lucide="zap" class="w-4 h-4"></i>
+                    </div>
+                    <div class="text-3xl font-black text-white" id="proStatNr7">--</div>
+                    <div class="text-[11px] text-slate-400 mt-1">Narrowest 7D range coils ready to expand</div>
+                </div>
+                <div onclick="setProSubScanner('ema_pullback')" class="glass-card p-4 rounded-2xl border border-cyan-500/30 bg-cyan-500/5 cursor-pointer hover:border-cyan-400 active:scale-[0.98] transition-all">
+                    <div class="flex justify-between items-center text-cyan-300 text-xs font-bold uppercase mb-1">
+                        <span>🎯 Golden 20 EMA Pullback</span>
+                        <i data-lucide="target" class="w-4 h-4"></i>
+                    </div>
+                    <div class="text-3xl font-black text-white" id="proStatPullback">--</div>
+                    <div class="text-[11px] text-slate-400 mt-1">Uptrend leaders resting at 20 EMA support</div>
+                </div>
+                <div onclick="setProSubScanner('rs_leaders')" class="glass-card p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 cursor-pointer hover:border-emerald-400 active:scale-[0.98] transition-all">
+                    <div class="flex justify-between items-center text-emerald-300 text-xs font-bold uppercase mb-1">
+                        <span>🚀 RS Alpha Leaders</span>
+                        <i data-lucide="trending-up" class="w-4 h-4"></i>
+                    </div>
+                    <div class="text-3xl font-black text-white" id="proStatRs">--</div>
+                    <div class="text-[11px] text-slate-400 mt-1">Outperforming Nifty 50 on 5D &amp; 20D</div>
+                </div>
+                <div onclick="setProSubScanner('oi_buildup')" class="glass-card p-4 rounded-2xl border border-purple-500/30 bg-purple-500/5 cursor-pointer hover:border-purple-400 active:scale-[0.98] transition-all">
+                    <div class="flex justify-between items-center text-purple-300 text-xs font-bold uppercase mb-1">
+                        <span>📊 Futures Long / Short OI</span>
+                        <i data-lucide="bar-chart-2" class="w-4 h-4"></i>
+                    </div>
+                    <div class="text-3xl font-black text-white" id="proStatOi">--</div>
+                    <div class="text-[11px] text-slate-400 mt-1" id="proStatOiSub">Long Build vs Short Build ratio</div>
+                </div>
+            </div>
+
+            <!-- Level 2: Scanner Sub-Tabs & Filters -->
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+                <div class="flex gap-2 p-1.5 rounded-xl bg-slate-900 border border-slate-800 w-full lg:w-auto overflow-x-auto scrollbar-none" id="proSubTabs">
+                    <button id="proTab_nr7_squeeze" onclick="setProSubScanner('nr7_squeeze')" class="pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-black bg-amber-500 text-black whitespace-nowrap">🔥 NR7 &amp; Vol Squeeze</button>
+                    <button id="proTab_ema_pullback" onclick="setProSubScanner('ema_pullback')" class="pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 whitespace-nowrap">🎯 20 EMA Pullback</button>
+                    <button id="proTab_rs_leaders" onclick="setProSubScanner('rs_leaders')" class="pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 whitespace-nowrap">🚀 RS Leaders (&gt; Nifty)</button>
+                    <button id="proTab_oi_buildup" onclick="setProSubScanner('oi_buildup')" class="pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 whitespace-nowrap">📊 Futures OI Quadrant</button>
+                    <button id="proTab_high52_turnaround" onclick="setProSubScanner('high52_turnaround')" class="pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 whitespace-nowrap">🏔️ Multi-Month Highs</button>
+                    <button id="proTab_option_sniper" onclick="setProSubScanner('option_sniper')" class="pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 whitespace-nowrap">💎 Budget &amp; Gamma Options</button>
+                    <button id="proTab_sector_matrix" onclick="setProSubScanner('sector_matrix')" class="pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 whitespace-nowrap">🏭 Sector Rotation Matrix</button>
+                </div>
+
+                <div class="flex items-center gap-2 w-full lg:w-auto flex-wrap">
+                    <select id="proSubFilterSelect" onchange="renderProSubView()" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none">
+                        <option value="ALL">All Matching Setups</option>
+                        <option value="LONG_BUILD">Long Build-up Only</option>
+                        <option value="SHORT_COVER">Short Covering Only</option>
+                        <option value="SHORT_BUILD">Short Build-up Only</option>
+                        <option value="UNDER_15K">Options &lt; ₹15,000 Lot</option>
+                        <option value="UNDER_30K">Options &lt; ₹30,000 Lot</option>
+                        <option value="CE_ONLY">CE Options Only</option>
+                        <option value="PE_ONLY">PE Options Only</option>
+                    </select>
+                    <div class="relative flex-1 sm:w-52">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5"></i>
+                        <input type="text" id="proSearchInput" onkeyup="renderProSubView()" placeholder="Search symbol or sector..." class="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500/50">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Level 3: Dynamic Multi-Scanner Output Area -->
+            <div id="proSuiteContent" class="glass-card rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+                <div class="p-12 text-center text-slate-400 text-xs">Loading Institutional Quant Engines across 218 NSE F&amp;O stocks...</div>
+            </div>
+
+        </div><!-- END view_pro_suite -->
+
+        <!-- TAB 9: 📐 INSTITUTIONAL POSITION SIZER & LIVE TRADE TRACKER -->
+        <div id="view_risk_desk" class="tab-view hidden space-y-6">
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Left: Institutional Position Sizer Calculator (5 cols) -->
+                <div class="lg:col-span-5 glass-card rounded-2xl p-6 border border-cyan-500/30 space-y-5 bg-gradient-to-b from-slate-900 to-slate-950">
+                    <div class="flex justify-between items-start border-b border-slate-800 pb-4">
+                        <div>
+                            <span class="text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-black uppercase">RISK MANAGEMENT DESK</span>
+                            <h3 class="text-xl font-black text-white mt-1">📐 Pro Position Sizer</h3>
+                            <p class="text-xs text-slate-400">Never over-leverage an option lot or cash position.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="text-[11px] text-slate-400 font-bold block mb-1">Trading Capital (₹)</label>
+                            <input type="number" id="psCapital" value="200000" oninput="computePositionSize()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-slate-400 font-bold block mb-1">Max Risk / Trade (%)</label>
+                            <input type="number" id="psRiskPct" value="2.0" step="0.5" oninput="computePositionSize()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-amber-300 font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-slate-400 font-bold block mb-1">Symbol / Contract</label>
+                            <input type="text" id="psSymbol" value="DATAPATTNS29DEC264400CE" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-emerald-300 font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-slate-400 font-bold block mb-1">Lot Size (1 for Cash Eq)</label>
+                            <input type="number" id="psLotSize" value="125" oninput="computePositionSize()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-slate-400 font-bold block mb-1">Entry Price (₹)</label>
+                            <input type="number" id="psEntry" value="222.5" step="0.5" oninput="computePositionSize()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-slate-400 font-bold block mb-1">Stop Loss (₹)</label>
+                            <input type="number" id="psSl" value="155.8" step="0.5" oninput="computePositionSize()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-rose-400 font-mono font-bold">
+                        </div>
+                        <div class="col-span-2">
+                            <label class="text-[11px] text-slate-400 font-bold block mb-1">Target 1 (₹)</label>
+                            <input type="number" id="psTgt1" value="322.6" step="0.5" oninput="computePositionSize()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-emerald-400 font-mono font-bold">
+                        </div>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <button onclick="document.getElementById('psRiskPct').value='1.0';computePositionSize()" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300">1% Conservative</button>
+                        <button onclick="document.getElementById('psRiskPct').value='2.0';computePositionSize()" class="flex-1 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-500/40 text-[11px] font-bold text-cyan-300">2% Pro Standard</button>
+                        <button onclick="document.getElementById('psRiskPct').value='3.0';computePositionSize()" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300">3% Aggressive</button>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 text-xs font-mono" id="psResultBox">
+                        <!-- Computed via computePositionSize() -->
+                    </div>
+                </div>
+
+                <!-- Right: Live Active & Paper Trade Tracker (7 cols) -->
+                <div class="lg:col-span-7 glass-card rounded-2xl p-6 border border-emerald-500/30 space-y-5 bg-gradient-to-b from-slate-900 to-slate-950">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
+                        <div>
+                            <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black uppercase">LIVE MTM TRACKER (AUTO-SYNCED EVERY 8s)</span>
+                            <h3 class="text-xl font-black text-white mt-1">📒 Active &amp; Paper Trade Journal</h3>
+                            <p class="text-xs text-slate-400">Click <b>+ Track</b> on any breakout, breakdown, or Pro Scanner row to monitor live MTM P&amp;L.</p>
+                        </div>
+                        <button onclick="clearClosedTrades()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 border border-slate-700">Clear All</button>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-3 text-center">
+                        <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase font-bold">Tracked Positions</div>
+                            <div class="text-xl font-black text-white mt-0.5" id="tjTotalCount">0</div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase font-bold">Total Live MTM P&amp;L</div>
+                            <div class="text-xl font-black text-emerald-400 mt-0.5 font-mono" id="tjTotalPnl">₹0</div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase font-bold">Win / Active Rate</div>
+                            <div class="text-xl font-black text-cyan-400 mt-0.5" id="tjWinRate">--</div>
+                        </div>
+                    </div>
+
+                    <div id="tradeJournalList" class="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- END view_risk_desk -->
+
 </main>
 
     <!-- OPTION STRATEGY BUILDER & GREEKS SIMULATOR MODAL -->
@@ -3536,6 +3732,14 @@ HTML_PAGE = """<!DOCTYPE html>
                 if (activeHorizon === 'ALL' || activeHorizon === 'FAILED') matchHorizon = true;
                 else if (activeHorizon === 'APLUS') matchHorizon = isAPlus(item);
                 else if (activeHorizon === 'SWEET_SPOT') matchHorizon = isBull ? (item.pct_dist >= -1.2 && item.pct_dist <= 3.5) : (item.pct_dist <= 2.0);
+                else if (activeHorizon === 'PULLBACK_20') {
+                    const eDist = item.ema20 ? (((item.cmp - item.ema20) / item.ema20) * 100) : 99;
+                    matchHorizon = isBull ? (eDist >= -1.5 && eDist <= 3.0) : (eDist >= -3.0 && eDist <= 1.5);
+                }
+                else if (activeHorizon === 'LOW_CAP') {
+                    const mReq = (item.option_trade && Number(item.option_trade.margin_required)) ? Number(item.option_trade.margin_required) : 999999;
+                    matchHorizon = (mReq > 0 && mReq <= 25000);
+                }
                 else if (activeHorizon === 'CUP') matchHorizon = (item.setup_name && (item.setup_name.includes('Cup & Handle') || item.setup_name.includes('Inverted Cup'))) || (item.pattern && (item.pattern.includes('Cup') || item.pattern.includes('Inverted')));
                 else if (activeHorizon === 'TRIPLE') matchHorizon = item.is_triple;
                 else if (activeHorizon === 'ORB') matchHorizon = item.is_orb;
@@ -3780,6 +3984,14 @@ HTML_PAGE = """<!DOCTYPE html>
                                 class="px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-xs font-bold rounded-lg text-white transition-all flex items-center gap-1.5 shadow-md active:scale-95">
                                 <i data-lucide="layers" class="w-3.5 h-3.5 text-purple-200"></i> Spread Builder
                             </button>
+                            <button onclick="trackTradeQuick('${item.symbol}', '${isBull ? 'CE' : 'PE'}', ${(item.option_trade && item.option_trade.entry) ? item.option_trade.entry : item.cmp}, ${(item.option_trade && item.option_trade.sl) ? item.option_trade.sl : item.stock_trade.sl}, ${(item.option_trade && item.option_trade.tgt1) ? item.option_trade.tgt1 : item.stock_trade.tgt1}, ${(item.option_trade && item.option_trade.lot_size) ? item.option_trade.lot_size : 1}, '${(item.option_trade && item.option_trade.contract) ? item.option_trade.contract : item.symbol}', ${item.cmp})"
+                                class="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-bold rounded-lg text-emerald-300 transition-all flex items-center gap-1 active:scale-95" title="Track live P&L in Risk Desk">
+                                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Track
+                            </button>
+                            <button onclick="openInPositionSizer('${item.symbol}', ${(item.option_trade && item.option_trade.entry) ? item.option_trade.entry : item.cmp}, ${(item.option_trade && item.option_trade.sl) ? item.option_trade.sl : item.stock_trade.sl}, ${(item.option_trade && item.option_trade.tgt1) ? item.option_trade.tgt1 : item.stock_trade.tgt1}, ${(item.option_trade && item.option_trade.lot_size) ? item.option_trade.lot_size : 1}, '${(item.option_trade && item.option_trade.contract) ? item.option_trade.contract : item.symbol}')"
+                                class="px-2.5 py-1.5 bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/40 text-xs font-bold rounded-lg text-cyan-300 transition-all flex items-center gap-1 active:scale-95" title="Calculate exact position size">
+                                <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Size
+                            </button>
                             <button onclick="copyTradeAlert('${item.symbol}', '${item.cmp}', '${item.stock_trade.sl}', '${item.stock_trade.tgt1}', '${item.option_trade.strike}', '${item.option_trade.entry}', '${item.option_trade.sl}', '${item.option_trade.tgt1}', '${item.option_trade.tgt2}', '${item.option_trade.lot_size}', '${item.option_trade.margin_required}', '${isBull ? 'BULLISH' : 'BEARISH'}', '${item.option_trade.contract}')" 
                                 class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded-lg text-slate-200 transition-all flex items-center gap-1.5 active:scale-95">
                                 <i data-lucide="copy" class="w-3 h-3"></i> Copy
@@ -3874,6 +4086,10 @@ HTML_PAGE = """<!DOCTYPE html>
                 fullData = (currentMarketMode === 'BULLISH') ? (activeHorizon === 'FAILED' ? failedBreakouts : allBreakouts) : (activeHorizon === 'FAILED' ? failedBreakdowns : allBreakdowns);
                 updateStats();
                 applyFilters();
+                updateTrackedTradesFromLiveFeed();
+                if (currentActiveTab === 'pro_suite' && fullProScannersData) {
+                    loadProScanners(false);
+                }
                 checkAndDispatchAutoTelegramAlerts();
 
                 const timeStr = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -5260,6 +5476,18 @@ HTML_PAGE = """<!DOCTYPE html>
                 const sweetCount = activeSet.filter(item => isBull ? (item.pct_dist >= -1.2 && item.pct_dist <= 3.5) : (item.pct_dist <= 2.0)).length;
                 document.getElementById('tabCountSweet').innerText = sweetCount;
             }
+            if (document.getElementById('tabCountPullback20')) {
+                const pbCount = activeSet.filter(item => {
+                    if (!item.ema20) return false;
+                    const ed = ((item.cmp - item.ema20) / item.ema20) * 100;
+                    return isBull ? (ed >= -1.5 && ed <= 3.0) : (ed >= -3.0 && ed <= 1.5);
+                }).length;
+                document.getElementById('tabCountPullback20').innerText = pbCount;
+            }
+            if (document.getElementById('tabCountLowCap')) {
+                const lcCount = activeSet.filter(item => item.option_trade && Number(item.option_trade.margin_required) > 0 && Number(item.option_trade.margin_required) <= 25000).length;
+                document.getElementById('tabCountLowCap').innerText = lcCount;
+            }
             if (document.getElementById('tabCountShockers')) document.getElementById('tabCountShockers').innerText = activeSet.filter(i => (i.rvol >= 3.0 || i.is_shocker)).length;
         }
 
@@ -5773,7 +6001,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
             currentActiveTab = tabId;
             
             // 1. Update button styling
-            const allBtns = ['breakouts', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'catalysts'];
+            const allBtns = ['breakouts', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'risk_desk', 'catalysts'];
             allBtns.forEach(id => {
                 const btn = document.getElementById(`tabBtn_${id}`);
                 const view = document.getElementById(`view_${id}`);
@@ -5801,6 +6029,15 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 loadOiAnalytics();
             } else if (tabId === 'fii_dii') {
                 loadFiiDiiAnalytics();
+            } else if (tabId === 'pro_suite') {
+                if (!fullProScannersData) {
+                    loadProScanners(false);
+                } else {
+                    renderProSubView();
+                }
+            } else if (tabId === 'risk_desk') {
+                computePositionSize();
+                renderTradeJournal();
             } else if (tabId === 'catalysts') {
                 if (!fullCatalystsData) {
                     loadCatalystFeed();
@@ -7514,6 +7751,352 @@ Strategy: Institutional Two-Way Systematic Execution`;
         function closeFailedSetupsModal() {
             document.getElementById('failedModal').classList.add('hidden');
         }
+
+        // =========================================================================
+        // PRO MULTI-SCANNER SUITE & RISK DESK / LIVE TRADE TRACKER JS ENGINE
+        // =========================================================================
+        let fullProScannersData = null;
+        let currentProSub = 'nr7_squeeze';
+
+        async function loadProScanners(forceRefresh = false) {
+            const icon = document.getElementById('proRefreshIcon');
+            if (icon) icon.classList.add('animate-spin');
+            try {
+                const url = '/api/pro-scanners?force=' + (forceRefresh ? '1' : '0') + '&t=' + Date.now();
+                const res = await fetch(url);
+                const json = await res.json();
+                if (json.status === 'success' && json.data) {
+                    fullProScannersData = json.data;
+                    const srcBadge = document.getElementById('proSuiteSourceBadge');
+                    if (srcBadge) srcBadge.innerText = `218 F&O Stocks • ${json.data.data_source || 'Angel One Live'} • ${json.data.timestamp}`;
+                    const counts = json.data.counts || {};
+                    if (document.getElementById('proStatNr7')) document.getElementById('proStatNr7').innerText = counts.nr7_squeeze ?? 0;
+                    if (document.getElementById('proStatPullback')) document.getElementById('proStatPullback').innerText = counts.ema_pullback ?? 0;
+                    if (document.getElementById('proStatRs')) document.getElementById('proStatRs').innerText = counts.rs_leaders ?? 0;
+                    if (document.getElementById('proStatOi')) document.getElementById('proStatOi').innerText = `${counts.long_build || 0}L / ${counts.short_build || 0}S`;
+                    if (document.getElementById('proStatOiSub')) document.getElementById('proStatOiSub').innerText = `${counts.long_build || 0} Long Build • ${counts.short_cover || 0} Short Cover • ${counts.short_build || 0} Short Build`;
+                    renderProSubView();
+                    if (forceRefresh) showToast(`⚡ Pro Quant Scan Complete across 218 F&O Stocks`);
+                }
+            } catch (e) {
+                console.log('Error loading Pro Scanners:', e);
+            } finally {
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        function setProSubScanner(subKey) {
+            currentProSub = subKey;
+            document.querySelectorAll('.pro-sub-btn').forEach(b => {
+                b.className = 'pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 whitespace-nowrap';
+            });
+            const activeBtn = document.getElementById(`proTab_${subKey}`);
+            if (activeBtn) {
+                activeBtn.className = 'pro-sub-btn px-3.5 py-2 rounded-lg text-xs font-black bg-amber-500 text-black whitespace-nowrap shadow-md shadow-amber-500/20';
+            }
+            renderProSubView();
+        }
+
+        function renderProSubView() {
+            const container = document.getElementById('proSuiteContent');
+            if (!container || !fullProScannersData) return;
+
+            const q = (document.getElementById('proSearchInput')?.value || '').toUpperCase().trim();
+            const subFilt = document.getElementById('proSubFilterSelect')?.value || 'ALL';
+
+            if (currentProSub === 'sector_matrix') {
+                const sectors = (fullProScannersData.sector_matrix || []).filter(s => !q || s.sector.toUpperCase().includes(q));
+                container.innerHTML = `
+                <div class="p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${sectors.map(s => {
+                        const isBullSec = s.bull_pct >= 55;
+                        const isBearSec = s.bull_pct <= 40;
+                        const borderCls = isBullSec ? 'border-emerald-500/40 bg-emerald-950/15' : (isBearSec ? 'border-rose-500/40 bg-rose-950/15' : 'border-slate-700/60 bg-slate-900/60');
+                        return `
+                        <div class="p-4 rounded-2xl border ${borderCls} space-y-3 hover:border-amber-400/50 transition-all">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <div class="text-sm font-black text-white">${s.sector}</div>
+                                    <div class="text-[11px] text-slate-400">${s.count} F&O Stocks • Avg RSI: <span class="text-amber-300 font-mono font-bold">${s.avg_rsi}</span></div>
+                                </div>
+                                <span class="text-xs px-2 py-0.5 rounded font-black ${isBullSec ? 'bg-emerald-500/20 text-emerald-300' : (isBearSec ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-300')}">${s.bull_pct}% Bullish</span>
+                            </div>
+                            <div class="w-full h-2 rounded-full bg-rose-500/40 overflow-hidden">
+                                <div class="h-full bg-emerald-400" style="width:${s.bull_pct}%"></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                                <div class="p-2 rounded-lg bg-slate-950/80 border border-slate-800">
+                                    <span class="text-[10px] text-slate-500 block">5D Sector Alpha</span>
+                                    <span class="font-bold ${s.avg_ret5 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${s.avg_ret5 >= 0 ? '+' : ''}${s.avg_ret5}%</span>
+                                </div>
+                                <div class="p-2 rounded-lg bg-slate-950/80 border border-slate-800">
+                                    <span class="text-[10px] text-slate-500 block">Top Leader</span>
+                                    <span class="font-bold text-amber-300">${s.leader} (${s.leader_ret >= 0 ? '+' : ''}${s.leader_ret}%)</span>
+                                </div>
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            let rows = fullProScannersData[currentProSub] || [];
+            rows = rows.filter(r => {
+                if (q && !(r.symbol.includes(q) || (r.sector || '').toUpperCase().includes(q) || (r.company_name || '').toUpperCase().includes(q))) return false;
+                if (subFilt === 'LONG_BUILD' && r.buildup !== 'LONG_BUILD') return false;
+                if (subFilt === 'SHORT_COVER' && r.buildup !== 'SHORT_COVER') return false;
+                if (subFilt === 'SHORT_BUILD' && r.buildup !== 'SHORT_BUILD') return false;
+                if (subFilt === 'CE_ONLY' && r.bias !== 'CE') return false;
+                if (subFilt === 'PE_ONLY' && r.bias !== 'PE') return false;
+                if (subFilt === 'UNDER_15K' && !(r.opt_margin > 0 && r.opt_margin <= 15000)) return false;
+                if (subFilt === 'UNDER_30K' && !(r.opt_margin > 0 && r.opt_margin <= 30000)) return false;
+                return true;
+            });
+
+            if (rows.length === 0) {
+                container.innerHTML = `<div class="p-10 text-center text-slate-400 text-xs">No F&amp;O stocks match this sub-filter criteria right now.</div>`;
+                return;
+            }
+
+            container.innerHTML = `
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b border-slate-800 bg-slate-950/90 text-[10px] uppercase tracking-wider text-slate-400">
+                            <th class="p-3.5">Stock &amp; Sector</th>
+                            <th class="p-3.5 text-right">Live CMP / Chg</th>
+                            <th class="p-3.5 text-right">RSI / RVOL</th>
+                            <th class="p-3.5 text-right">20 EMA Dist</th>
+                            <th class="p-3.5 text-right">5D RS vs Nifty</th>
+                            <th class="p-3.5">Signal / OI Buildup</th>
+                            <th class="p-3.5">Active DEC26 Option</th>
+                            <th class="p-3.5 text-center">Pro Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/70">
+                        ${rows.map(r => {
+                            const isBullBias = (r.bias !== 'PE');
+                            const bColor = r.buildup === 'LONG_BUILD' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' :
+                                           (r.buildup === 'SHORT_COVER' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30' :
+                                           (r.buildup === 'SHORT_BUILD' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-amber-500/20 text-amber-300 border-amber-500/30'));
+                            const optEntry = Number(r.opt_entry || 0);
+                            const optSl = Math.round(optEntry * 0.70 * 10) / 10;
+                            const optT1 = Math.round(optEntry * 1.45 * 10) / 10;
+                            const safeCname = (r.company_name || r.symbol).replace(/'/g, "");
+                            return `
+                            <tr class="hover:bg-slate-900/70 transition-colors">
+                                <td class="p-3.5">
+                                    <div class="font-black text-white text-sm flex items-center gap-1.5">
+                                        <span>${r.symbol}</span>
+                                        ${r.nr7 ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40 font-black">NR7</span>' : ''}
+                                        ${r.inside_bar ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 font-black">IB</span>' : ''}
+                                    </div>
+                                    <div class="text-[11px] text-slate-400">${r.sector}</div>
+                                </td>
+                                <td class="p-3.5 text-right font-mono">
+                                    <div class="font-black text-white">₹${r.cmp}</div>
+                                    <div class="text-[11px] font-bold ${r.chg_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.chg_pct >= 0 ? '+' : ''}${r.chg_pct}%</div>
+                                </td>
+                                <td class="p-3.5 text-right font-mono">
+                                    <div class="font-bold text-amber-300">${r.rsi}</div>
+                                    <div class="text-[11px] text-cyan-300">${r.rvol}x Vol</div>
+                                </td>
+                                <td class="p-3.5 text-right font-mono">
+                                    <div class="font-bold ${r.ema20_dist >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.ema20_dist >= 0 ? '+' : ''}${r.ema20_dist}%</div>
+                                    <div class="text-[10px] text-slate-500">EMA: ₹${r.ema20}</div>
+                                </td>
+                                <td class="p-3.5 text-right font-mono font-bold ${r.rs_5d >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+                                    ${r.rs_5d >= 0 ? '+' : ''}${r.rs_5d}%
+                                    <div class="text-[10px] text-slate-500">20D: ${r.rs_20d >= 0 ? '+' : ''}${r.rs_20d}%</div>
+                                </td>
+                                <td class="p-3.5">
+                                    <div class="font-bold text-slate-200 mb-1">${r.quant_note || r.buildup}</div>
+                                    <span class="text-[10px] px-2 py-0.5 rounded border font-bold ${bColor}">${r.buildup.replace('_', ' ')} (${r.oi_chg_pct >= 0 ? '+' : ''}${r.oi_chg_pct}% OI)</span>
+                                </td>
+                                <td class="p-3.5 font-mono">
+                                    ${r.opt_contract ? `
+                                        <div class="font-bold ${isBullBias ? 'text-emerald-300' : 'text-rose-300'}">${r.opt_contract}</div>
+                                        <div class="text-[11px] text-slate-300">Prem: ₹${optEntry} • Cap: ₹${Number(r.opt_margin || 0).toLocaleString('en-IN')}</div>
+                                    ` : '<span class="text-slate-500">N/A</span>'}
+                                </td>
+                                <td class="p-3.5">
+                                    <div class="flex items-center justify-center gap-1.5">
+                                        <button onclick="openNativeChart('${r.symbol}', '${safeCname}', ${r.cmp}, ${r.h20}, ${r.l20}, ${r.sl || r.l20}, ${r.tgt1 || r.h20}, ${r.tgt2 || r.h20}, '${r.quant_note || 'Pro Quant'}', '${r.buildup}', '${isBullBias ? 'LONG' : 'SHORT'}')" class="px-2 py-1 rounded bg-sky-600/25 hover:bg-sky-500/40 text-sky-300 font-bold text-[11px]" title="Chart">📈</button>
+                                        <button onclick="trackTradeQuick('${r.symbol}', '${r.bias || 'CE'}', ${optEntry || r.cmp}, ${optSl || r.sl || r.l20}, ${optT1 || r.tgt1 || r.h20}, ${r.lot_size || 1}, '${r.opt_contract || r.symbol}', ${r.cmp})" class="px-2 py-1 rounded bg-emerald-600/25 hover:bg-emerald-500/40 text-emerald-300 font-bold text-[11px]" title="Track Live P&L">➕</button>
+                                        <button onclick="openInPositionSizer('${r.symbol}', ${optEntry || r.cmp}, ${optSl || r.sl || r.l20}, ${optT1 || r.tgt1 || r.h20}, ${r.lot_size || 1}, '${r.opt_contract || r.symbol}')" class="px-2 py-1 rounded bg-cyan-600/25 hover:bg-cyan-500/40 text-cyan-300 font-bold text-[11px]" title="Position Size">📐</button>
+                                    </div>
+                                </td>
+                            </tr>`;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>`;
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // INSTITUTIONAL POSITION SIZER & LIVE TRADE JOURNAL ENGINE
+        // =========================================================================
+        function openInPositionSizer(sym, entry, sl, tgt1, lotSize, contractName) {
+            switchMainTab('risk_desk');
+            document.getElementById('psSymbol').value = contractName || sym;
+            document.getElementById('psLotSize').value = lotSize || 1;
+            document.getElementById('psEntry').value = Number(entry || 100).toFixed(1);
+            document.getElementById('psSl').value = Number(sl || entry * 0.7).toFixed(1);
+            document.getElementById('psTgt1').value = Number(tgt1 || entry * 1.45).toFixed(1);
+            computePositionSize();
+            showToast(`📐 Loaded ${contractName || sym} into Position Sizer`);
+        }
+
+        function computePositionSize() {
+            const cap = Number(document.getElementById('psCapital')?.value || 200000);
+            const rPct = Number(document.getElementById('psRiskPct')?.value || 2.0);
+            const lot = Math.max(1, Number(document.getElementById('psLotSize')?.value || 1));
+            const entry = Number(document.getElementById('psEntry')?.value || 0);
+            const sl = Number(document.getElementById('psSl')?.value || 0);
+            const tgt1 = Number(document.getElementById('psTgt1')?.value || 0);
+            const box = document.getElementById('psResultBox');
+            if (!box || entry <= 0) return;
+
+            const maxRiskRs = Math.round(cap * (rPct / 100.0));
+            const riskPerUnit = Math.max(Math.abs(entry - sl), entry * 0.01);
+            const rewardPerUnit = Math.abs(tgt1 - entry);
+            const rr = (rewardPerUnit / riskPerUnit).toFixed(2);
+            const riskPerLot = riskPerUnit * lot;
+            const recLots = Math.max(1, Math.floor(maxRiskRs / Math.max(riskPerLot, 1)));
+            const totalQty = recLots * lot;
+            const capRequired = Math.round(totalQty * entry);
+            const actualRisk = Math.round(totalQty * riskPerUnit);
+            const projProfit = Math.round(totalQty * rewardPerUnit);
+            const capUtilPct = Math.round((capRequired / Math.max(cap, 1)) * 100);
+
+            box.innerHTML = `
+                <div class="flex justify-between items-center"><span class="text-slate-400">Max Allowed Risk (${rPct}%):</span><span class="font-black text-rose-400">₹${maxRiskRs.toLocaleString('en-IN')}</span></div>
+                <div class="flex justify-between items-center"><span class="text-slate-400">Recommended Size:</span><span class="font-black text-amber-300 text-base">${lot > 1 ? recLots + ' Lots (' + totalQty + ' Qty)' : totalQty + ' Shares'}</span></div>
+                <div class="flex justify-between items-center"><span class="text-slate-400">Capital Required:</span><span class="font-bold text-white">₹${capRequired.toLocaleString('en-IN')} (${capUtilPct}% of Cap)</span></div>
+                <div class="flex justify-between items-center"><span class="text-slate-400">Exact Stop-Loss Risk:</span><span class="font-bold text-rose-400">-₹${actualRisk.toLocaleString('en-IN')}</span></div>
+                <div class="flex justify-between items-center"><span class="text-slate-400">Target 1 Profit Potential:</span><span class="font-black text-emerald-400">+₹${projProfit.toLocaleString('en-IN')}</span></div>
+                <div class="flex justify-between items-center pt-2 border-t border-slate-800"><span class="text-slate-400">Risk : Reward Ratio:</span><span class="font-black text-cyan-300">1 : ${rr}</span></div>
+            `;
+        }
+
+        function getTrackedTrades() {
+            try { return JSON.parse(localStorage.getItem('vv_tracked_trades') || '[]'); } catch { return []; }
+        }
+        function saveTrackedTrades(list) {
+            try { localStorage.setItem('vv_tracked_trades', JSON.stringify(list)); } catch {}
+        }
+
+        function trackTradeQuick(symbol, type, entry, sl, tgt1, lotSize, contract, spotCmp) {
+            const list = getTrackedTrades();
+            const entryNum = Number(entry) || 0;
+            const ltp = entryNum;
+            list.unshift({
+                id: Date.now() + '_' + symbol,
+                symbol: symbol,
+                contract: contract || symbol,
+                type: type || 'CE',
+                entry: entryNum,
+                current: ltp,
+                sl: Number(sl) || round1(entryNum * 0.7),
+                tgt1: Number(tgt1) || round1(entryNum * 1.45),
+                lot: Number(lotSize) || 1,
+                spotEntry: Number(spotCmp) || 0,
+                addedAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+            });
+            saveTrackedTrades(list.slice(0, 30));
+            renderTradeJournal();
+            showToast(`✅ Added ${contract || symbol} to Live Risk Desk & Trade Journal`);
+        }
+        function round1(v) { return Math.round(v * 10) / 10; }
+
+        function removeTrackedTrade(id) {
+            saveTrackedTrades(getTrackedTrades().filter(t => t.id !== id));
+            renderTradeJournal();
+        }
+        function clearClosedTrades() {
+            saveTrackedTrades([]);
+            renderTradeJournal();
+            showToast('Cleared Tracked Trades');
+        }
+
+        function updateTrackedTradesFromLiveFeed() {
+            const list = getTrackedTrades();
+            if (!list || list.length === 0) return;
+            const universe = [...(allBreakouts || []), ...(allBreakdowns || []), ...(failedBreakouts || []), ...(failedBreakdowns || [])];
+            let changed = false;
+            list.forEach(t => {
+                const match = universe.find(x => x.symbol === t.symbol);
+                if (match) {
+                    if (match.option_trade && match.option_trade.contract === t.contract && Number(match.option_trade.entry) > 0) {
+                        t.current = Number(match.option_trade.entry);
+                        changed = true;
+                    } else if (t.contract === t.symbol && Number(match.cmp) > 0) {
+                        t.current = Number(match.cmp);
+                        changed = true;
+                    }
+                }
+            });
+            if (changed) saveTrackedTrades(list);
+            if (currentActiveTab === 'risk_desk') renderTradeJournal();
+        }
+
+        function renderTradeJournal() {
+            const list = getTrackedTrades();
+            const box = document.getElementById('tradeJournalList');
+            const cntEl = document.getElementById('tjTotalCount');
+            const pnlEl = document.getElementById('tjTotalPnl');
+            const winEl = document.getElementById('tjWinRate');
+            if (!box) return;
+
+            let totalPnl = 0, wins = 0;
+            list.forEach(t => {
+                const diff = (Number(t.current) - Number(t.entry)) * Number(t.lot);
+                totalPnl += diff;
+                if (diff > 0) wins++;
+            });
+
+            if (cntEl) cntEl.innerText = list.length;
+            if (pnlEl) {
+                pnlEl.innerText = (totalPnl >= 0 ? '+' : '-') + '₹' + Math.abs(Math.round(totalPnl)).toLocaleString('en-IN');
+                pnlEl.className = `text-xl font-black mt-0.5 font-mono ${totalPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            }
+            if (winEl) winEl.innerText = list.length ? `${Math.round((wins / list.length) * 100)}%` : '--';
+
+            if (list.length === 0) {
+                box.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs border border-dashed border-slate-800 rounded-2xl">No tracked trades yet. Click <b>+ Track</b> on any Breakout card or Pro Scanner row to track live MTM P&amp;L.</div>`;
+                return;
+            }
+
+            box.innerHTML = list.map(t => {
+                const pnl = Math.round((Number(t.current) - Number(t.entry)) * Number(t.lot));
+                const pnlPct = t.entry > 0 ? (((Number(t.current) - Number(t.entry)) / Number(t.entry)) * 100).toFixed(1) : '0.0';
+                const hitT1 = Number(t.current) >= Number(t.tgt1);
+                const hitSl = Number(t.current) <= Number(t.sl);
+                const statusBadge = hitT1 ? '<span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black">🎯 TGT1 HIT</span>' :
+                                    (hitSl ? '<span class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-black">🛑 SL HIT</span>' :
+                                             '<span class="text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold">LIVE</span>');
+                return `
+                <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-black text-white text-sm">${t.contract}</span>
+                            ${statusBadge}
+                            <span class="text-[10px] text-slate-500">${t.addedAt}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-400 font-mono mt-1">Entry: ₹${t.entry} • SL: ₹${t.sl} • T1: ₹${t.tgt1} • Lot: ${t.lot}</div>
+                    </div>
+                    <div class="flex items-center gap-3 font-mono">
+                        <div class="text-right">
+                            <div class="text-xs text-slate-300">LTP: ₹${t.current}</div>
+                            <div class="text-sm font-black ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${pnl >= 0 ? '+' : '-'}₹${Math.abs(pnl).toLocaleString('en-IN')} (${pnl >= 0 ? '+' : ''}${pnlPct}%)</div>
+                        </div>
+                        <button onclick="removeTrackedTrade('${t.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 text-xs">✕</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
 </script>
 
     <!-- GEOPOLITICAL WAR & US-IRAN MISSILE IMPACT MODAL -->
@@ -8164,6 +8747,204 @@ async def nifty_pro_endpoint():
     try:
         nifty = get_live_nifty_context()
         return {"status": "success", "data": nifty}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+PRO_SCANNERS_CACHE = {"ts": 0.0, "data": None}
+
+def build_pro_scanners_payload(force: bool = False):
+    """
+    Runs 7 Multi-Level Institutional Quant Scanners across all 218 NSE F&O stocks:
+      1. NR7 & Volatility Compression Coils
+      2. Golden 20 EMA Low-Risk Pullback Sniper
+      3. Relative Strength Alpha Leaders (> Nifty)
+      4. Futures OI Quadrant (Long Build / Short Cover / Short Build)
+      5. Multi-Month 60D High & Golden Cross Leaders
+      6. Budget & High-Gamma Active DEC2026 Option Picks
+      7. 10-Sector Rotation Matrix
+    """
+    import time
+    now_ts = time.time()
+    if not force and PRO_SCANNERS_CACHE.get("data") and (now_ts - PRO_SCANNERS_CACHE.get("ts", 0.0) < 30.0):
+        return PRO_SCANNERS_CACHE["data"]
+
+    u_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "universe_pro_scan.json")
+    if not os.path.exists(u_path):
+        return {"status": "empty", "counts": {}}
+
+    with open(u_path, "r", encoding="utf-8") as f:
+        universe = json.load(f)
+
+    # Batch-refresh live equity quotes & active option quotes from Angel One
+    live_quotes = {}
+    data_source = "Angel One Live + 3M OHLCV"
+    try:
+        try:
+            from api.market_data import angel_client
+        except Exception:
+            from market_data import angel_client
+        if angel_client and not angel_client.is_rate_limited():
+            eq_toks = list(set(str(x["eq_token"]) for x in universe if x.get("eq_token")))
+            for i in range(0, len(eq_toks), 50):
+                q = angel_client.get_batch_quotes({"NSE": eq_toks[i:i+50]})
+                if q:
+                    live_quotes.update(q)
+                else:
+                    break
+            if live_quotes:
+                data_source = "Angel One Live (SmartAPI)"
+    except Exception:
+        pass
+
+    # Update live CMPs & collect top option tokens for NFO batch refresh
+    enriched = []
+    nfo_toks = []
+    for item in universe:
+        rec = dict(item)
+        tok = str(rec.get("eq_token", ""))
+        if tok and tok in live_quotes and live_quotes[tok].get("ltp", 0) > 0:
+            lq = live_quotes[tok]
+            rec["cmp"] = round(lq["ltp"], 2)
+            if lq.get("pct_change") is not None:
+                rec["chg_pct"] = round(lq["pct_change"], 2)
+            if rec.get("ema20", 0) > 0:
+                rec["ema20_dist"] = round(((rec["cmp"] - rec["ema20"]) / rec["ema20"]) * 100, 2)
+            if rec.get("h20", 0) > 0:
+                rec["pct_h20"] = round(((rec["cmp"] - rec["h20"]) / rec["h20"]) * 100, 2)
+
+        # Determine primary bias & attach active DEC2026 option
+        is_bull_bias = (rec["cmp"] >= rec.get("ema20", rec["cmp"]) * 0.995) and (rec.get("rsi", 50) >= 48)
+        opt_key = "ce" if is_bull_bias else "pe"
+        opt_obj = dict(rec.get(opt_key) or {})
+        rec["bias"] = "CE" if is_bull_bias else "PE"
+        rec["opt_contract"] = opt_obj.get("contract", "")
+        rec["opt_token"] = str(opt_obj.get("token", ""))
+        rec["opt_entry"] = opt_obj.get("entry", 0)
+        rec["opt_margin"] = opt_obj.get("margin", 0)
+        if rec["opt_token"]:
+            nfo_toks.append(rec["opt_token"])
+        enriched.append(rec)
+
+    # Fetch live NFO option premiums for top 25 active candidates
+    if live_quotes and nfo_toks:
+        try:
+            from api.market_data import angel_client
+        except Exception:
+            from market_data import angel_client
+        if angel_client and not angel_client.is_rate_limited():
+            nfo_q = angel_client.get_batch_quotes({"NFO": list(dict.fromkeys(nfo_toks))[:25]})
+            if nfo_q:
+                for rec in enriched:
+                    ot = rec.get("opt_token")
+                    if ot and ot in nfo_q and nfo_q[ot].get("ltp", 0) > 0:
+                        rec["opt_entry"] = round(nfo_q[ot]["ltp"], 2)
+                        rec["opt_margin"] = int(round(rec["opt_entry"] * rec.get("lot_size", 100)))
+
+    # 1. NR7 & Volatility Squeeze Coils
+    nr7_squeeze = []
+    for r in enriched:
+        if r.get("nr7") or r.get("inside_bar") or r.get("squeeze_ratio", 1.0) <= 0.72:
+            c_rec = dict(r)
+            c_rec["quant_note"] = f"NR7 Coil (Ratio {r['squeeze_ratio']}x)" if r.get("nr7") else f"Vol Squeeze ({r['squeeze_ratio']}x ATR)"
+            nr7_squeeze.append(c_rec)
+    nr7_squeeze.sort(key=lambda x: (0 if x.get("nr7") else 1, x.get("squeeze_ratio", 1.0), -x.get("rvol", 0)))
+
+    # 2. Golden 20 EMA Pullback Sniper (low-risk entries near 20 EMA in Stage-2 uptrend)
+    ema_pullback = []
+    for r in enriched:
+        if r["cmp"] > r.get("ema50", 0) and (-1.5 <= r.get("ema20_dist", 99) <= 2.5) and r.get("rsi", 50) >= 50.0:
+            c_rec = dict(r)
+            c_rec["bias"] = "CE"
+            c_rec["quant_note"] = f"20 EMA Bounce (+{r['ema20_dist']}% off EMA)"
+            ema_pullback.append(c_rec)
+    ema_pullback.sort(key=lambda x: (abs(x.get("ema20_dist", 0)), -x.get("rvol", 0), -x.get("rsi", 0)))
+
+    # 3. Relative Strength Alpha Leaders (> Nifty)
+    rs_leaders = []
+    for r in enriched:
+        if r.get("rs_5d", 0) >= 2.0 or r.get("rs_20d", 0) >= 6.0:
+            c_rec = dict(r)
+            c_rec["quant_note"] = f"5D Alpha +{r['rs_5d']}% vs Nifty"
+            rs_leaders.append(c_rec)
+    rs_leaders.sort(key=lambda x: (x.get("rs_5d", 0) + x.get("rs_20d", 0) * 0.35), reverse=True)
+
+    # 4. Futures OI Quadrant (all active buildup stocks sorted by OI surge)
+    oi_buildup = []
+    for r in enriched:
+        c_rec = dict(r)
+        c_rec["quant_note"] = f"Futures OI {r['oi_chg_pct']:+}% • Spot {r['chg_pct']:+}%"
+        oi_buildup.append(c_rec)
+    oi_buildup.sort(key=lambda x: abs(x.get("oi_chg_pct", 0)), reverse=True)
+
+    # 5. Multi-Month 60D Highs & Golden Cross Stage-2
+    high52_turnaround = []
+    for r in enriched:
+        if r.get("pct_h60", -99) >= -3.5 and r["cmp"] >= r.get("ema20", 0) and r.get("ema20", 0) >= r.get("ema50", 0):
+            c_rec = dict(r)
+            c_rec["bias"] = "CE"
+            c_rec["quant_note"] = f"60D High Proximity ({r['pct_h60']:+}%) • Golden EMA"
+            high52_turnaround.append(c_rec)
+    high52_turnaround.sort(key=lambda x: (-x.get("pct_h60", -99), -x.get("rvol", 0)))
+
+    # 6. Budget & High-Gamma Option Picks (active 29DEC2026)
+    option_sniper = []
+    for r in enriched:
+        if r.get("opt_entry", 0) > 0 and r.get("opt_margin", 0) > 0:
+            c_rec = dict(r)
+            gamma_score = round((r.get("rvol", 1) * 15) + abs(r.get("rs_5d", 0)) * 2 + (30000 / max(r["opt_margin"], 5000)), 1)
+            c_rec["gamma_score"] = gamma_score
+            c_rec["quant_note"] = f"Capital ₹{r['opt_margin']:,}/lot • Score {gamma_score}"
+            option_sniper.append(c_rec)
+    option_sniper.sort(key=lambda x: x.get("gamma_score", 0), reverse=True)
+
+    # 7. Sector Rotation Matrix
+    sec_map = {}
+    for r in enriched:
+        sec = r.get("sector", "Other F&O")
+        sec_map.setdefault(sec, []).append(r)
+    sector_matrix = []
+    for sec, items in sec_map.items():
+        bulls = sum(1 for x in items if x["cmp"] >= x.get("ema20", x["cmp"]))
+        bull_pct = round((bulls / len(items)) * 100) if items else 0
+        avg_rsi = round(sum(x.get("rsi", 50) for x in items) / len(items), 1)
+        avg_ret5 = round(sum(x.get("ret5", 0) for x in items) / len(items), 2)
+        leader = max(items, key=lambda x: x.get("ret5", 0))
+        sector_matrix.append({
+            "sector": sec, "count": len(items), "bull_pct": bull_pct,
+            "avg_rsi": avg_rsi, "avg_ret5": avg_ret5,
+            "leader": leader["symbol"], "leader_ret": leader.get("ret5", 0)
+        })
+    sector_matrix.sort(key=lambda x: (x["bull_pct"], x["avg_ret5"]), reverse=True)
+
+    payload = {
+        "data_source": data_source,
+        "timestamp": datetime.datetime.now().strftime("%H:%M:%S IST"),
+        "counts": {
+            "nr7_squeeze": len(nr7_squeeze),
+            "ema_pullback": len(ema_pullback),
+            "rs_leaders": len(rs_leaders),
+            "long_build": sum(1 for x in enriched if x.get("buildup") == "LONG_BUILD"),
+            "short_cover": sum(1 for x in enriched if x.get("buildup") == "SHORT_COVER"),
+            "short_build": sum(1 for x in enriched if x.get("buildup") == "SHORT_BUILD"),
+        },
+        "nr7_squeeze": nr7_squeeze[:45],
+        "ema_pullback": ema_pullback[:45],
+        "rs_leaders": rs_leaders[:45],
+        "oi_buildup": oi_buildup[:60],
+        "high52_turnaround": high52_turnaround[:45],
+        "option_sniper": option_sniper[:50],
+        "sector_matrix": sector_matrix
+    }
+    PRO_SCANNERS_CACHE["ts"] = now_ts
+    PRO_SCANNERS_CACHE["data"] = payload
+    return payload
+
+@app.get("/api/pro-scanners")
+async def pro_scanners_endpoint(force: int = 0):
+    try:
+        data = build_pro_scanners_payload(force=(force == 1))
+        return {"status": "success", "data": data}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
