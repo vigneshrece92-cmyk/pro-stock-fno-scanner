@@ -116,9 +116,10 @@ def fetch_nse_bhavcopy():
                         'pct_chg': pct_chg, 'oi_pct': oi_pct, 'lot': lot
                     }
 
+        today_iso = datetime.date.today().isoformat()
         for sym, exp_map in raw_by_symbol.items():
-            # For stock options prefer monthly expiry matching stock_options_cache (e.g. nearest >= today)
-            sorted_exp = sorted(exp_map.keys())
+            # Prefer nearest non-expired monthly expiry (>= today)
+            sorted_exp = sorted([e for e in exp_map.keys() if e >= today_iso]) or sorted(exp_map.keys())
             nearest_exp = sorted_exp[0]
             options_by_symbol[sym] = {
                 'CE': exp_map[nearest_exp]['CE'],
@@ -368,9 +369,12 @@ def scan_symbol(s, fno_tokens, stock_opts_cache, nse_opts_bhav, nse_futs_bhav, n
 
         regular_price = meta.get('regularMarketPrice')
         c, h, l, v = [], [], [], []
-        for i in range(len(q['high'])):
+        n_bars = len(q['high'])
+        for i in range(n_bars):
             cur_h, cur_l, cur_c = q['high'][i], q['low'][i], q['close'][i]
             cur_v = q['volume'][i] or 0
+            if cur_c is None and i == n_bars - 1 and regular_price:
+                cur_c = regular_price
             if cur_h is None or cur_l is None or cur_c is None:
                 continue
             c.append(cur_c)
@@ -621,7 +625,13 @@ def run_auto_sync():
     try:
         n_raw = http_get_bytes('https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?interval=1d&range=3mo', timeout=8)
         if n_raw:
-            nc = [x for x in json.loads(n_raw.decode('utf-8'))['chart']['result'][0]['indicators']['quote'][0]['close'] if x is not None]
+            n_res = json.loads(n_raw.decode('utf-8'))['chart']['result'][0]
+            n_reg = n_res['meta'].get('regularMarketPrice')
+            n_q_close = n_res['indicators']['quote'][0]['close']
+            nc = [x for x in n_q_close[:-1] if x is not None]
+            last_nc = n_q_close[-1] if (n_q_close and n_q_close[-1] is not None) else n_reg
+            if last_nc is not None:
+                nc.append(last_nc)
             if len(nc) >= 21:
                 nifty_ret5 = round(((nc[-1] - nc[-6]) / nc[-6]) * 100, 2)
                 nifty_ret20 = round(((nc[-1] - nc[-21]) / nc[-21]) * 100, 2)

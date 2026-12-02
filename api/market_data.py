@@ -114,13 +114,61 @@ if os.path.exists(STOCK_OPT_FILE):
     except Exception:
         STOCK_OPT_MAP = {}
 
+_NIFTY_EXP_REFRESHED = False
+
+def ensure_active_nifty_options():
+    """Auto-rolls NIFTY_OPT_MAP forward in RAM if the cached weekly expiry is in the past."""
+    global NIFTY_OPT_MAP, _NIFTY_EXP_REFRESHED
+    if _NIFTY_EXP_REFRESHED:
+        return
+    import datetime
+    today = datetime.date.today()
+    cur_exp_str = ""
+    for v in NIFTY_OPT_MAP.values():
+        cur_exp_str = v.get("expiry", "")
+        if cur_exp_str:
+            break
+    if cur_exp_str:
+        try:
+            if datetime.datetime.strptime(cur_exp_str, "%d%b%Y").date() >= today:
+                _NIFTY_EXP_REFRESHED = True
+                return
+        except Exception:
+            pass
+
+    _NIFTY_EXP_REFRESHED = True
+    try:
+        r = requests.get("https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json", timeout=15)
+        if r.status_code == 200:
+            data = r.json()
+            opts = [s for s in data if s.get("name") == "NIFTY" and s.get("exch_seg") == "NFO" and s.get("instrumenttype") == "OPTIDX"]
+            def _p(e):
+                try: return datetime.datetime.strptime(e, "%d%b%Y").date()
+                except Exception: return None
+            exps = sorted(list(set(s["expiry"] for s in opts if _p(s.get("expiry", "")) and _p(s["expiry"]) >= today)), key=_p)
+            if exps:
+                target_exp = exps[0]
+                new_map = {}
+                for s in opts:
+                    if s.get("expiry") != target_exp: continue
+                    sym = s.get("symbol", "")
+                    ot = "CE" if sym.endswith("CE") else ("PE" if sym.endswith("PE") else "")
+                    if not ot: continue
+                    st = int(round(float(s["strike"]) / 100.0))
+                    new_map[f"{st}_{ot}"] = {"token": str(s["token"]), "symbol": sym, "expiry": target_exp}
+                if new_map:
+                    NIFTY_OPT_MAP = new_map
+    except Exception:
+        pass
+
 def get_active_nifty_expiry() -> str:
-    """Returns formatted nearest Nifty option expiry (e.g., 01-DEC-2026) from NIFTY_OPT_MAP."""
+    """Returns formatted nearest Nifty option expiry (e.g., 08-DEC-2026) from NIFTY_OPT_MAP."""
+    ensure_active_nifty_options()
     for v in NIFTY_OPT_MAP.values():
         exp = v.get("expiry", "")
         if len(exp) == 9:
             return f"{exp[:2]}-{exp[2:5]}-{exp[5:]}"
-    return "01-DEC-2026"
+    return "08-DEC-2026"
 
 def resolve_stock_option_contract(symbol: str, cmp: float, opt_type: str = "CE") -> Optional[Dict[str, Any]]:
     """Dynamically resolves the nearest ATM / slight OTM active monthly option contract for a stock."""
@@ -459,13 +507,14 @@ def warm_core_market_cache():
     Fetches Nifty 50, India VIX, Top 5 Heavyweights, and ATM options
     in ONE single batch API request, preventing any rate limit triggers.
     """
+    ensure_active_nifty_options()
     if angel_client.is_rate_limited():
         return
     if get_cached("CORE_CACHE_WARMED"):
         return
 
     nfo_tokens = []
-    for k in ("25600_CE", "25600_PE", "25700_CE", "25700_PE"):
+    for k in ("25850_CE", "25850_PE", "25900_CE", "25900_PE", "25950_CE", "25950_PE"):
         if k in NIFTY_OPT_MAP and NIFTY_OPT_MAP[k].get("token"):
             nfo_tokens.append(NIFTY_OPT_MAP[k]["token"])
 
@@ -473,7 +522,7 @@ def warm_core_market_cache():
         "NSE": ["99926000", "99926017", "1333", "2885", "4963", "1594", "11536"],
     }
     if nfo_tokens:
-        payload["NFO"] = nfo_tokens
+        payload["NFO"] = nfo_tokens[:6]
     batch_res = angel_client.get_batch_quotes(payload)
     if batch_res:
         set_cached("CORE_CACHE_WARMED", True)
@@ -491,9 +540,21 @@ def get_nifty_historical_metrics() -> Optional[Dict[str, Any]]:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
     url = "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?interval=1d&range=3mo"
     try:
-        r = requests.get(url, headers=headers, timeout=5)
-        if r.status_code == 200:
-            res = r.json().get("chart", {}).get("result", [{}])[0]
+        raw_json = None
+        try:
+            r = requests.get(url, headers=headers, timeout=5)
+            if r.status_code == 200:
+                raw_json = r.json()
+        except Exception:
+            import subprocess
+            out = subprocess.check_output(["curl.exe", "-s", "-A", "Mozilla/5.0", url], timeout=6).decode("utf-8", errors="ignore")
+            if out:
+                raw_json = json.loads(out)
+
+        if raw_json:
+            res = raw_json.get("chart", {}).get("result", [{}])[0]
+            meta = res.get("meta", {})
+            reg_price = meta.get("regularMarketPrice")
             q = res.get("indicators", {}).get("quote", [{}])[0]
             ts = res.get("timestamp", [])
             opens = q.get("open", [])
@@ -504,15 +565,20 @@ def get_nifty_historical_metrics() -> Optional[Dict[str, Any]]:
             import datetime
             bars = []
             for i in range(len(ts)):
-                if i < len(highs) and highs[i] is not None and lows[i] is not None and closes[i] is not None:
+                cur_h = highs[i] if i < len(highs) else None
+                cur_l = lows[i] if i < len(lows) else None
+                cur_c = closes[i] if i < len(closes) else None
+                if cur_c is None and i == len(ts) - 1 and reg_price:
+                    cur_c = reg_price
+                if cur_h is not None and cur_l is not None and cur_c is not None:
                     dt = datetime.datetime.fromtimestamp(ts[i])
                     bars.append({
                         "date": dt.strftime("%Y-%m-%d"),
                         "day": dt.strftime("%A (%d-%b)"),
-                        "open": round(opens[i] if i < len(opens) and opens[i] else closes[i], 2),
-                        "high": round(highs[i], 2),
-                        "low": round(lows[i], 2),
-                        "close": round(closes[i], 2),
+                        "open": round(opens[i] if i < len(opens) and opens[i] else cur_c, 2),
+                        "high": round(cur_h, 2),
+                        "low": round(cur_l, 2),
+                        "close": round(cur_c, 2),
                     })
             if len(bars) >= 6:
                 c_list = [b["close"] for b in bars]
@@ -635,15 +701,15 @@ def get_live_nifty_quote() -> Dict[str, Any]:
         set_cached("NIFTY_QUOTE", result)
         return result
 
-    # Tier 3: Pre-computed Market Cache (Latest Official Close: 27-Nov-2026)
+    # Tier 3: Pre-computed Market Cache (Latest Official Close: 01-Dec-2026)
     fallback = {
-        "price": 25607.20,
-        "change": -277.30,
-        "pct_change": -1.07,
-        "high": 25909.15,
-        "low": 25565.90,
-        "close": 25884.50,
-        "open": 25839.25,
+        "price": 25893.25,
+        "change": -257.30,
+        "pct_change": -0.98,
+        "high": 26077.15,
+        "low": 25864.35,
+        "close": 26150.55,
+        "open": 26032.95,
         "source": "Market Cache (Resilience Engine)",
         "tier": "Tertiary Cache"
     }
@@ -842,6 +908,7 @@ def get_nifty_option_quote(strike: int, option_type: str = "CE") -> Optional[Dic
       1. Angel One SmartAPI (Primary live tick)
       2. Model estimation fallback
     """
+    ensure_active_nifty_options()
     key = f"{strike}_{option_type}"
     cached = get_cached(f"OPT_{key}")
     if cached:
