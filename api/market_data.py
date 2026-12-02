@@ -117,34 +117,39 @@ if os.path.exists(STOCK_OPT_FILE):
 _NIFTY_EXP_REFRESHED = False
 
 def ensure_active_nifty_options():
-    """Auto-rolls NIFTY_OPT_MAP forward in RAM if the cached weekly expiry is in the past."""
-    global NIFTY_OPT_MAP, _NIFTY_EXP_REFRESHED
+    """Auto-rolls BOTH NIFTY weekly options AND Stock monthly options in RAM if expired."""
+    global NIFTY_OPT_MAP, STOCK_OPT_MAP, ALL_FNO_TOKENS, _NIFTY_EXP_REFRESHED
     if _NIFTY_EXP_REFRESHED:
         return
     import datetime
     today = datetime.date.today()
-    cur_exp_str = ""
-    for v in NIFTY_OPT_MAP.values():
-        cur_exp_str = v.get("expiry", "")
-        if cur_exp_str:
-            break
-    if cur_exp_str:
+
+    def _is_valid_exp(exp_str: str) -> bool:
+        if not exp_str:
+            return False
         try:
-            if datetime.datetime.strptime(cur_exp_str, "%d%b%Y").date() >= today:
-                _NIFTY_EXP_REFRESHED = True
-                return
+            return datetime.datetime.strptime(exp_str, "%d%b%Y").date() >= today
         except Exception:
-            pass
+            return False
+
+    cur_nifty_exp = next((v.get("expiry", "") for v in NIFTY_OPT_MAP.values() if v.get("expiry")), "")
+    cur_stk_exp = next((v.get("exp", "") for v in STOCK_OPT_MAP.values() if v.get("exp")), "")
+
+    if _is_valid_exp(cur_nifty_exp) and _is_valid_exp(cur_stk_exp):
+        _NIFTY_EXP_REFRESHED = True
+        return
 
     _NIFTY_EXP_REFRESHED = True
     try:
         r = requests.get("https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json", timeout=15)
         if r.status_code == 200:
             data = r.json()
-            opts = [s for s in data if s.get("name") == "NIFTY" and s.get("exch_seg") == "NFO" and s.get("instrumenttype") == "OPTIDX"]
             def _p(e):
                 try: return datetime.datetime.strptime(e, "%d%b%Y").date()
                 except Exception: return None
+
+            # 1. Refresh NIFTY weekly OPTIDX
+            opts = [s for s in data if s.get("name") == "NIFTY" and s.get("exch_seg") == "NFO" and s.get("instrumenttype") == "OPTIDX"]
             exps = sorted(list(set(s["expiry"] for s in opts if _p(s.get("expiry", "")) and _p(s["expiry"]) >= today)), key=_p)
             if exps:
                 target_exp = exps[0]
@@ -158,6 +163,31 @@ def ensure_active_nifty_options():
                     new_map[f"{st}_{ot}"] = {"token": str(s["token"]), "symbol": sym, "expiry": target_exp}
                 if new_map:
                     NIFTY_OPT_MAP = new_map
+
+            # 2. Refresh OPTSTK monthly contracts & NSE EQ tokens
+            optstk = [s for s in data if s.get("exch_seg") == "NFO" and s.get("instrumenttype") == "OPTSTK"]
+            stk_exps = sorted(list(set(s["expiry"] for s in optstk if _p(s.get("expiry", "")) and _p(s["expiry"]) >= today)), key=_p)
+            if stk_exps:
+                target_stk_exp = stk_exps[0]
+                new_stk = {}
+                for s in optstk:
+                    if s.get("expiry") != target_stk_exp: continue
+                    name, sym = s.get("name", ""), s.get("symbol", "")
+                    ot = "CE" if sym.endswith("CE") else ("PE" if sym.endswith("PE") else "")
+                    if not name or not ot: continue
+                    sv = round(float(s["strike"]) / 100.0, 2)
+                    if sv == int(sv): sv = int(sv)
+                    lot = int(s.get("lotsize", 100))
+                    new_stk.setdefault(name, {"lot": lot, "exp": target_stk_exp, "CE": [], "PE": []})[ot].append([sv, str(s["token"]), sym])
+                for name in new_stk:
+                    new_stk[name]["CE"].sort(key=lambda x: x[0])
+                    new_stk[name]["PE"].sort(key=lambda x: x[0])
+                if new_stk:
+                    STOCK_OPT_MAP = new_stk
+                nse_eq = {s["symbol"][:-3]: str(s["token"]) for s in data if s.get("exch_seg") == "NSE" and s.get("symbol", "").endswith("-EQ")}
+                for name in new_stk:
+                    if name in nse_eq:
+                        ALL_FNO_TOKENS[name] = nse_eq[name]
     except Exception:
         pass
 
@@ -172,6 +202,7 @@ def get_active_nifty_expiry() -> str:
 
 def resolve_stock_option_contract(symbol: str, cmp: float, opt_type: str = "CE") -> Optional[Dict[str, Any]]:
     """Dynamically resolves the nearest ATM / slight OTM active monthly option contract for a stock."""
+    ensure_active_nifty_options()
     info = STOCK_OPT_MAP.get(symbol)
     if not info or cmp <= 0:
         return None

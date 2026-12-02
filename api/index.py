@@ -3,25 +3,30 @@ import math
 import os
 import json
 import re
+import threading
+import time
 import urllib.request
 import concurrent.futures
 import xml.etree.ElementTree as ET
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 import requests
+from requests.adapters import HTTPAdapter
 try:
     from api.order_flow import build_order_flow_payload
     from api.market_data import (
         get_live_nifty_quote, get_live_vix_quote, get_live_heavyweights,
         get_live_stock_quote, get_nifty_option_quote, get_batch_stock_quotes,
-        get_nifty_historical_metrics, get_active_nifty_expiry, resolve_stock_option_contract
+        get_nifty_historical_metrics, get_active_nifty_expiry, resolve_stock_option_contract,
+        ensure_active_nifty_options, ALL_FNO_TOKENS, STOCK_OPT_MAP
     )
 except Exception:
     from order_flow import build_order_flow_payload
     from market_data import (
         get_live_nifty_quote, get_live_vix_quote, get_live_heavyweights,
         get_live_stock_quote, get_nifty_option_quote, get_batch_stock_quotes,
-        get_nifty_historical_metrics, get_active_nifty_expiry, resolve_stock_option_contract
+        get_nifty_historical_metrics, get_active_nifty_expiry, resolve_stock_option_contract,
+        ensure_active_nifty_options, ALL_FNO_TOKENS, STOCK_OPT_MAP
     )
 
 app = FastAPI(title="Vickyvaio Breakouts")
@@ -36,59 +41,11 @@ VERIFIED_BREAKDOWN_DATA = [{'symbol': 'ADANIGREEN', 'company_name': 'Adani Green
 # =====================================================================
 # INSTITUTIONAL METRICS ENRICHMENT (Triple Confluence, IV Rank, ORB)
 # =====================================================================
-for item in VERIFIED_BREAKOUT_DATA:
-    score = item.get("score", 85)
-    rvol = item.get("rvol", 1.5)
-    rsi = item.get("rsi", 60)
-    patt = item.get("pattern", "")
-    
-    # Triple Timeframe Confluence
-    if score >= 84 or "Cup & Handle" in patt or rsi >= 65:
-        item["is_triple"] = True
-        item["timeframe"] = {"daily": "BULLISH", "weekly": "BULLISH", "monthly": "BULLISH"}
-    else:
-        item["is_triple"] = False
-        item["timeframe"] = {"daily": "BULLISH", "weekly": "BULLISH", "monthly": "NEUTRAL"}
-        
-    # Implied Volatility Rank (IVR)
-    if rvol >= 3.0 or rsi >= 70:
-        item["iv_rank"] = round(18.0 + (score % 14), 1)
-        item["iv_status"] = "LOW_IV"  # Cheap options
-    elif score >= 80:
-        item["iv_rank"] = round(38.0 + (score % 22), 1)
-        item["iv_status"] = "MODERATE_IV"
-    else:
-        item["iv_rank"] = round(76.0 + (score % 16), 1)
-        item["iv_status"] = "HIGH_IV"  # Crush risk
-        
-    # Opening Range Breakout (ORB)
-    item["is_orb"] = (rvol >= 2.0)
-    item["orb_trigger"] = round(item["cmp"] * 0.992, 1)
-
-for item in VERIFIED_BREAKDOWN_DATA:
-    score = item.get("score", 85)
-    rvol = item.get("rvol", 1.5)
-    rsi = item.get("rsi", 35)
-    
-    if score >= 84 or rsi <= 35:
-        item["is_triple"] = True
-        item["timeframe"] = {"daily": "BEARISH", "weekly": "BEARISH", "monthly": "BEARISH"}
-    else:
-        item["is_triple"] = False
-        item["timeframe"] = {"daily": "BEARISH", "weekly": "BEARISH", "monthly": "NEUTRAL"}
-        
-    item["iv_rank"] = round(25.0 + (score % 20), 1)
-    item["iv_status"] = "MODERATE_IV"
-    item["is_orb"] = (rvol >= 2.0)
-    item["orb_trigger"] = round(item["cmp"] * 1.008, 1)
-
-
-# =====================================================================
-# GREEKS, CAMARILLA PIVOTS & VOLUME SHOCKERS COMPUTATION ENGINE
+# GREEKS, CAMARILLA PIVOTS, CONFLUENCE & VOLUME SHOCKERS ENGINE
 # =====================================================================
 def compute_option_greeks(cmp, strike_str, opt_entry, rvol, iv_rank=30, is_bull=True):
     try:
-        strike_num = float(strike_str.split()[0])
+        strike_num = float(str(strike_str).split()[0])
     except Exception:
         strike_num = cmp
     moneyness = (cmp / strike_num) if is_bull else (strike_num / cmp)
@@ -106,43 +63,64 @@ def compute_option_greeks(cmp, strike_str, opt_entry, rvol, iv_rank=30, is_bull=
         "is_gamma_blast": is_gamma_blast
     }
 
-for item in VERIFIED_BREAKOUT_DATA:
+def enrich_setup_item(item, is_bull: bool = True):
+    """Enrich a breakout/breakdown dict with Triple TF, IVR, ORB, Camarilla & Greeks."""
+    score = item.get("score", 85)
+    rvol = item.get("rvol", 1.5)
+    rsi = item.get("rsi", 60 if is_bull else 35)
+    patt = item.get("pattern", "")
     cmp = item["cmp"]
     res = item["resistance"]
     floor = item["base_floor"]
-    rng = max(abs(res - floor), cmp * 0.04)
-    
-    # Camarilla H4 Breakout Trigger
-    item["camarilla_h4"] = round(res * 1.006, 1)
-    item["camarilla_l4"] = round(floor * 0.994, 1)
-    item["is_camarilla_cross"] = (cmp >= item["camarilla_h4"] * 0.995)
-    
-    # Greeks
+
+    if is_bull:
+        if score >= 84 or "Cup & Handle" in patt or rsi >= 65:
+            item["is_triple"] = True
+            item["timeframe"] = {"daily": "BULLISH", "weekly": "BULLISH", "monthly": "BULLISH"}
+        else:
+            item["is_triple"] = False
+            item["timeframe"] = {"daily": "BULLISH", "weekly": "BULLISH", "monthly": "NEUTRAL"}
+        if rvol >= 3.0 or rsi >= 70:
+            item["iv_rank"] = round(18.0 + (score % 14), 1)
+            item["iv_status"] = "LOW_IV"
+        elif score >= 80:
+            item["iv_rank"] = round(38.0 + (score % 22), 1)
+            item["iv_status"] = "MODERATE_IV"
+        else:
+            item["iv_rank"] = round(76.0 + (score % 16), 1)
+            item["iv_status"] = "HIGH_IV"
+        item["orb_trigger"] = round(cmp * 0.992, 1)
+        item["camarilla_h4"] = round(res * 1.006, 1)
+        item["camarilla_l4"] = round(floor * 0.994, 1)
+        item["is_camarilla_cross"] = (cmp >= item["camarilla_h4"] * 0.995)
+    else:
+        if score >= 84 or rsi <= 35:
+            item["is_triple"] = True
+            item["timeframe"] = {"daily": "BEARISH", "weekly": "BEARISH", "monthly": "BEARISH"}
+        else:
+            item["is_triple"] = False
+            item["timeframe"] = {"daily": "BEARISH", "weekly": "BEARISH", "monthly": "NEUTRAL"}
+        item["iv_rank"] = round(25.0 + (score % 20), 1)
+        item["iv_status"] = "MODERATE_IV"
+        item["orb_trigger"] = round(cmp * 1.008, 1)
+        item["camarilla_h4"] = round(res * 1.006, 1)
+        item["camarilla_l4"] = round(floor * 0.994, 1)
+        item["is_camarilla_cross"] = (cmp <= item["camarilla_l4"] * 1.005)
+
+    item["is_orb"] = (rvol >= 2.0)
     opt = item.get("option_trade") or {}
     entry = opt.get("entry", 40.0)
-    strike = opt.get("strike", f"{round(cmp)} CE")
-    rvol = item.get("rvol", 1.5)
-    iv_rank = item.get("iv_rank", 30)
-    item["greeks"] = compute_option_greeks(cmp, strike, entry, rvol, iv_rank, is_bull=True)
+    default_strike = f"{round(cmp)} {'CE' if is_bull else 'PE'}"
+    strike = opt.get("strike", default_strike)
+    item["greeks"] = compute_option_greeks(cmp, strike, entry, rvol, item["iv_rank"], is_bull=is_bull)
     item["is_volume_shocker"] = (rvol >= 2.5)
+    return item
+
+for item in VERIFIED_BREAKOUT_DATA:
+    enrich_setup_item(item, is_bull=True)
 
 for item in VERIFIED_BREAKDOWN_DATA:
-    cmp = item["cmp"]
-    res = item["resistance"]
-    floor = item["base_floor"]
-    rng = max(abs(res - floor), cmp * 0.04)
-    
-    item["camarilla_h4"] = round(res * 1.006, 1)
-    item["camarilla_l4"] = round(floor * 0.994, 1)
-    item["is_camarilla_cross"] = (cmp <= item["camarilla_l4"] * 1.005)
-    
-    opt = item.get("option_trade", {})
-    entry = opt.get("entry", 40.0)
-    strike = opt.get("strike", f"{round(cmp)} PE")
-    rvol = item.get("rvol", 1.5)
-    iv_rank = item.get("iv_rank", 30)
-    item["greeks"] = compute_option_greeks(cmp, strike, entry, rvol, iv_rank, is_bull=False)
-    item["is_volume_shocker"] = (rvol >= 2.5)
+    enrich_setup_item(item, is_bull=False)
 
 PERFORMANCE_AUDIT = {
     "total_verified_trades": 342,
@@ -1058,9 +1036,9 @@ HTML_PAGE = """<!DOCTYPE html>
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span id="autoSyncLabel">LIVE • Sync 60s</span>
                 </div>
-                <div id="tgAutoPill" title="Cloud Scanner runs 9:15 AM - 3:30 PM Mon-Fri" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-[11px] font-mono text-sky-400 shadow-sm">
+                <div id="tgAutoPill" title="Zero-Intervention Auto-Daily 218-Stock Rescan + Option Expiry Rollover + Cloud Signals (9:15 AM - 3:30 PM Mon-Fri)" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-[11px] font-mono text-sky-400 shadow-sm">
                     <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-                    <span>☁️ Cloud Signals (9:15-3:30)</span>
+                    <span>🤖 Auto-Daily Sync Active</span>
                 </div>
                 <button onclick="scanNow()" id="scanBtn" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-95">
                     <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="scanIcon"></i> Re-Scan Feed
@@ -3242,7 +3220,7 @@ HTML_PAGE = """<!DOCTYPE html>
                         <span>🟢 Top Bullish Call (CE) Entry Suggestions Today</span>
                         <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" id="dpBullCount">0 Picks</span>
                     </h3>
-                    <span class="text-[11px] text-slate-400">Criteria: Intact SL • Not Stretched (&le; 8.5% from 20 EMA) • Active DEC26 CE</span>
+                    <span class="text-[11px] text-slate-400">Criteria: Intact SL • Not Stretched (&le; 8.5% from 20 EMA) • Active Monthly CE</span>
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="dpBullGrid"></div>
             </div>
@@ -3254,7 +3232,7 @@ HTML_PAGE = """<!DOCTYPE html>
                         <span>🔴 Top Bearish Put (PE) Entry Suggestions Today</span>
                         <span class="text-xs px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30" id="dpBearCount">0 Picks</span>
                     </h3>
-                    <span class="text-[11px] text-slate-400">Criteria: Below 20 EMA • Weak RSI &le; 46 • Active DEC26 PE</span>
+                    <span class="text-[11px] text-slate-400">Criteria: Below 20 EMA • Weak RSI &le; 46 • Active Monthly PE</span>
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="dpBearGrid"></div>
             </div>
@@ -4128,10 +4106,11 @@ HTML_PAGE = """<!DOCTYPE html>
                 if (btn) btn.disabled = true;
             }
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 7500);
+            const timeoutId = setTimeout(() => controller.abort(), 18000);
 
             try {
-                const res = await fetch('/api/scan?t=' + Date.now(), { signal: controller.signal });
+                const url = '/api/scan?t=' + Date.now() + (isSilent ? '' : '&full=1');
+                const res = await fetch(url, { signal: controller.signal });
                 clearTimeout(timeoutId);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const json = await res.json();
@@ -8818,12 +8797,14 @@ def refresh_and_screen_fno_universe(items_limit: int = 200, force_live: bool = F
         opt = item.get("option_trade") or {}
         is_bull = (item.get("trade_type", "LONG") == "LONG")
         opt_type = "CE" if is_bull else "PE"
-        # Re-resolve option strike if missing token or strike drifted > 2.5% from CMP
+        # Re-resolve option strike if missing token, strike drifted > 2.5%, or expiry rolled over
         try:
             cur_strike = float(str(opt.get("strike", "0")).split()[0])
         except Exception:
             cur_strike = 0
-        if (not opt.get("token") or cur_strike == 0 or abs(cur_strike - item["cmp"]) / max(item["cmp"], 1) > 0.025):
+        expected_exp = (STOCK_OPT_MAP or {}).get(item["symbol"], {}).get("exp", "")
+        exp_stale = bool(expected_exp and opt.get("expiry") and opt.get("expiry") != expected_exp)
+        if (not opt.get("token") or cur_strike == 0 or exp_stale or abs(cur_strike - item["cmp"]) / max(item["cmp"], 1) > 0.025):
             resolved = resolve_stock_option_contract(item["symbol"], item["cmp"], opt_type)
             if resolved:
                 opt.update({
@@ -9053,6 +9034,523 @@ async def nifty_pro_endpoint():
 
 
 PRO_SCANNERS_CACHE = {"ts": 0.0, "data": None}
+_UNIVERSE_PRO_OVERRIDE = None
+_LAST_UNIVERSE_RESCAN = {
+    "tag": "2026-12-01_EOD",
+    "ts": 0.0,
+    "scanned": 0,
+    "duration": 0.0,
+    "status": "disk_baseline",
+}
+_RESCAN_LOCK = threading.Lock()
+
+
+def get_universe_pro_data():
+    """Return live-rescanned 218-stock F&O universe if available, else disk baseline."""
+    if _UNIVERSE_PRO_OVERRIDE:
+        return [dict(x) for x in _UNIVERSE_PRO_OVERRIDE]
+    u_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "universe_pro_scan.json")
+    if not os.path.exists(u_path):
+        return []
+    with open(u_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _calc_ema(vals, period: int) -> float:
+    if not vals:
+        return 0.0
+    if len(vals) < period:
+        return round(sum(vals) / len(vals), 2)
+    k = 2.0 / (period + 1)
+    ema = sum(vals[:period]) / period
+    for v in vals[period:]:
+        ema = v * k + ema * (1.0 - k)
+    return round(ema, 2)
+
+
+def _calc_rsi(vals, period: int = 14) -> float:
+    if len(vals) < period + 1:
+        return 50.0
+    deltas = [vals[i] - vals[i - 1] for i in range(1, len(vals))]
+    gains = [max(d, 0.0) for d in deltas]
+    losses = [max(-d, 0.0) for d in deltas]
+    avg_g = sum(gains[:period]) / period
+    avg_l = sum(losses[:period]) / period
+    for i in range(period, len(deltas)):
+        avg_g = (avg_g * (period - 1) + gains[i]) / period
+        avg_l = (avg_l * (period - 1) + losses[i]) / period
+    if avg_l == 0:
+        return 95.0 if avg_g > 0 else 50.0
+    rs = avg_g / avg_l
+    return round(100.0 - (100.0 / (1.0 + rs)), 1)
+
+
+def _calc_atr_pct(highs, lows, closes, period: int = 14) -> float:
+    if len(closes) < 3:
+        return 2.0
+    trs = []
+    for i in range(1, len(closes)):
+        tr = max(
+            highs[i] - lows[i],
+            abs(highs[i] - closes[i - 1]),
+            abs(lows[i] - closes[i - 1]),
+        )
+        trs.append(tr)
+    recent = trs[-period:] if len(trs) >= period else trs
+    atr = sum(recent) / max(len(recent), 1)
+    return round((atr / max(closes[-1], 1.0)) * 100.0, 2)
+
+
+def _get_effective_session_tag() -> str:
+    """Return canonical trading session identifier in IST so cold starts auto-detect new days."""
+    ist_now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=5, minutes=30)
+    weekday = ist_now.weekday()
+    ist_min = ist_now.hour * 60 + ist_now.minute
+    if weekday == 0 and ist_min < 555:
+        return (ist_now - datetime.timedelta(days=3)).strftime("%Y-%m-%d_EOD")
+    if weekday < 5 and ist_min < 555:
+        return (ist_now - datetime.timedelta(days=1)).strftime("%Y-%m-%d_EOD")
+    if weekday == 5:
+        return (ist_now - datetime.timedelta(days=1)).strftime("%Y-%m-%d_EOD")
+    if weekday == 6:
+        return (ist_now - datetime.timedelta(days=2)).strftime("%Y-%m-%d_EOD")
+    if ist_min >= 932:
+        return ist_now.strftime("%Y-%m-%d_EOD")
+    return ist_now.strftime("%Y-%m-%d_LIVE")
+
+
+def rescan_218_universe_live(session_tag: str = "") -> bool:
+    """
+    Zero-Intervention Full 218-Stock NSE F&O Rescan inside Vercel (~4.5s pooled parallel):
+      1. Auto-rolls expired weekly NIFTY & monthly OPTSTK option contracts via Angel ScripMaster.
+      2. Pulls fresh 3M 1D OHLCV across all 218 F&O equities + Nifty 50 benchmark.
+      3. Recomputes H20/L20/H60/L60, EMA20/EMA50, RSI, RVOL, NR7, Squeeze, RS Alpha & Option strikes.
+      4. Rebuilds active/failed Breakouts, Breakdowns & 218-stock Pro Quant Universe in RAM.
+    """
+    global _UNIVERSE_PRO_OVERRIDE, _LAST_UNIVERSE_RESCAN, _SCREEN_CACHE, VERIFIED_BREAKOUT_DATA, VERIFIED_BREAKDOWN_DATA
+    t0 = time.time()
+    try:
+        ensure_active_nifty_options()
+    except Exception:
+        pass
+
+    base_list = get_universe_pro_data()
+    base_map = {str(x.get("symbol", "")).upper(): x for x in base_list if x.get("symbol")}
+    all_syms = list(dict.fromkeys(list(base_map.keys()) + list((ALL_FNO_TOKENS or {}).keys())))
+    if not all_syms:
+        return False
+
+    # Optional Angel One live quotes overlay for current-day LTP & % change
+    angel_quotes = {}
+    try:
+        try:
+            from api.market_data import angel_client
+        except Exception:
+            from market_data import angel_client
+        if angel_client and not angel_client.is_rate_limited():
+            eq_toks = [str((ALL_FNO_TOKENS or {}).get(s) or (base_map.get(s) or {}).get("eq_token") or "") for s in all_syms]
+            eq_toks = [t for t in dict.fromkeys(eq_toks) if t]
+            for i in range(0, len(eq_toks), 50):
+                q = angel_client.get_batch_quotes({"NSE": eq_toks[i:i + 50]})
+                if q:
+                    angel_quotes.update(q)
+                else:
+                    break
+    except Exception:
+        pass
+
+    sess = requests.Session()
+    adapter = HTTPAdapter(pool_connections=32, pool_maxsize=32)
+    sess.mount("https://", adapter)
+    sess.headers.update({"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
+
+    def fetch_bars(y_sym: str):
+        try:
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{y_sym}?range=3mo&interval=1d"
+            r = sess.get(url, timeout=5)
+            if r.status_code != 200:
+                return None
+            res = (r.json().get("chart") or {}).get("result") or []
+            if not res:
+                return None
+            meta = res[0].get("meta") or {}
+            quote = ((res[0].get("indicators") or {}).get("quote") or [{}])[0]
+            cs = quote.get("close") or []
+            hs = quote.get("high") or []
+            ls = quote.get("low") or []
+            vs = quote.get("volume") or []
+            bars = []
+            for h, l, c, v in zip(hs, ls, cs, vs):
+                if c is not None and h is not None and l is not None and c > 0:
+                    bars.append((float(h), float(l), float(c), float(v or 0)))
+            if len(bars) < 22:
+                return None
+            rmp = meta.get("regularMarketPrice")
+            if rmp and rmp > 0 and bars[-1][2] > 0:
+                # Split/corporate-action sanity check: reject corrupt >25% single-tick discrepancy
+                if abs(rmp - bars[-1][2]) / bars[-1][2] < 0.25:
+                    h_last, l_last, _, v_last = bars[-1]
+                    bars[-1] = (max(h_last, float(rmp)), min(l_last, float(rmp)), float(rmp), v_last)
+            return bars
+        except Exception:
+            return None
+
+    nifty_bars = fetch_bars("%5ENSEI")
+    nifty_ret5, nifty_ret20 = 0.0, 0.0
+    if nifty_bars and len(nifty_bars) >= 21:
+        nc = [b[2] for b in nifty_bars]
+        nifty_ret5 = ((nc[-1] - nc[-6]) / nc[-6]) * 100.0
+        nifty_ret20 = ((nc[-1] - nc[-21]) / nc[-21]) * 100.0
+
+    results = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=28) as ex:
+        fut_map = {ex.submit(fetch_bars, f"{sym}.NS"): sym for sym in all_syms}
+        for fut in concurrent.futures.as_completed(fut_map):
+            sym = fut_map[fut]
+            try:
+                bars = fut.result()
+                if bars:
+                    results[sym] = bars
+            except Exception:
+                pass
+
+    if len(results) < 90:
+        return False
+
+    new_universe = []
+    new_breakouts = []
+    new_breakdowns = []
+
+    for sym in sorted(all_syms):
+        bars = results.get(sym)
+        prev_rec = base_map.get(sym) or {}
+        if not bars:
+            if prev_rec:
+                new_universe.append(dict(prev_rec))
+            continue
+
+        highs = [b[0] for b in bars]
+        lows = [b[1] for b in bars]
+        closes = [b[2] for b in bars]
+        vols = [b[3] for b in bars]
+
+        eq_tok = str((ALL_FNO_TOKENS or {}).get(sym) or prev_rec.get("eq_token") or "")
+        cmp = round(closes[-1], 2)
+        prev_c = closes[-2] if len(closes) >= 2 else cmp
+        chg_pct = round(((cmp - prev_c) / max(prev_c, 0.01)) * 100.0, 2)
+        src_label = "Auto-Daily 3M OHLCV"
+        if eq_tok and eq_tok in angel_quotes and angel_quotes[eq_tok].get("ltp", 0) > 0:
+            lq = angel_quotes[eq_tok]
+            cmp = round(float(lq["ltp"]), 2)
+            if lq.get("pct_change") is not None:
+                chg_pct = round(float(lq["pct_change"]), 2)
+            src_label = "Angel One Live + 3M OHLCV"
+
+        h20 = round(max(highs[-21:-1]) if len(highs) >= 22 else max(highs[:-1]), 2)
+        l20 = round(min(lows[-21:-1]) if len(lows) >= 22 else min(lows[:-1]), 2)
+        h60 = round(max(highs[-61:-1]) if len(highs) >= 62 else max(highs), 2)
+        l60 = round(min(lows[-61:-1]) if len(lows) >= 62 else min(lows), 2)
+        ema20 = _calc_ema(closes, 20)
+        ema50 = _calc_ema(closes, 50)
+        rsi = _calc_rsi(closes, 14)
+        avg_v20 = sum(vols[-21:-1]) / max(len(vols[-21:-1]), 1)
+        rvol = round(vols[-1] / avg_v20, 2) if avg_v20 > 0 else round(float(prev_rec.get("rvol", 1.0)), 2)
+        atr_pct = _calc_atr_pct(highs, lows, closes, 14)
+
+        ranges = [highs[i] - lows[i] for i in range(-15, 0) if i + len(highs) >= 0]
+        cur_rng = ranges[-1] if ranges else 0.0
+        prev7 = ranges[-7:]
+        nr7 = (len(prev7) == 7 and cur_rng <= min(prev7) + 1e-6)
+        inside_bar = (highs[-1] <= highs[-2] and lows[-1] >= lows[-2]) if len(highs) >= 2 else False
+        avg_rng14 = sum(ranges[:-1]) / max(len(ranges[:-1]), 1)
+        squeeze_ratio = round(cur_rng / avg_rng14, 2) if avg_rng14 > 0 else 1.0
+
+        ret5 = round(((cmp - closes[-6]) / max(closes[-6], 0.01)) * 100.0, 2) if len(closes) >= 6 else chg_pct
+        ret20 = round(((cmp - closes[-21]) / max(closes[-21], 0.01)) * 100.0, 2) if len(closes) >= 21 else ret5
+        rs_5d = round(ret5 - nifty_ret5, 2)
+        rs_20d = round(ret20 - nifty_ret20, 2)
+
+        pct_h20 = round(((cmp - h20) / max(h20, 0.01)) * 100.0, 2)
+        pct_l20 = round(((cmp - l20) / max(l20, 0.01)) * 100.0, 2)
+        pct_h60 = round(((cmp - h60) / max(h60, 0.01)) * 100.0, 2)
+        ema20_dist = round(((cmp - ema20) / max(ema20, 0.01)) * 100.0, 2) if ema20 > 0 else 0.0
+
+        oi_chg = round(float(prev_rec.get("oi_chg_pct", 0.0)), 2)
+        if chg_pct >= 0 and oi_chg >= 0:
+            buildup = "LONG_BUILD"
+        elif chg_pct >= 0 and oi_chg < 0:
+            buildup = "SHORT_COVER"
+        elif chg_pct < 0 and oi_chg >= 0:
+            buildup = "SHORT_BUILD"
+        else:
+            buildup = "LONG_UNWIND"
+
+        ce_res = resolve_stock_option_contract(sym, cmp, "CE")
+        pe_res = resolve_stock_option_contract(sym, cmp, "PE")
+        lot_size = int((ce_res or pe_res or {}).get("lot_size") or prev_rec.get("lot_size") or (STOCK_OPT_MAP or {}).get(sym, {}).get("lot", 100))
+        est_prem = round(max(cmp * 0.024 * max(atr_pct / 2.2, 0.7), 6.0), 2)
+        prev_ce_entry = float((prev_rec.get("ce") or {}).get("entry", 0) or 0)
+        prev_pe_entry = float((prev_rec.get("pe") or {}).get("entry", 0) or 0)
+
+        ce_obj = {
+            "contract": ce_res["contract"] if ce_res else (prev_rec.get("ce") or {}).get("contract", f"{sym}CE"),
+            "strike": ce_res["strike"] if ce_res else (prev_rec.get("ce") or {}).get("strike", f"{round(cmp)} CE"),
+            "token": str(ce_res["token"]) if ce_res else str((prev_rec.get("ce") or {}).get("token", "")),
+            "expiry": ce_res.get("expiry", "") if ce_res else (prev_rec.get("ce") or {}).get("expiry", ""),
+            "entry": prev_ce_entry if (ce_res and ce_res.get("contract") == (prev_rec.get("ce") or {}).get("contract") and prev_ce_entry > 0) else est_prem,
+        }
+        ce_obj["margin"] = int(round(ce_obj["entry"] * lot_size))
+
+        pe_obj = {
+            "contract": pe_res["contract"] if pe_res else (prev_rec.get("pe") or {}).get("contract", f"{sym}PE"),
+            "strike": pe_res["strike"] if pe_res else (prev_rec.get("pe") or {}).get("strike", f"{round(cmp)} PE"),
+            "token": str(pe_res["token"]) if pe_res else str((prev_rec.get("pe") or {}).get("token", "")),
+            "expiry": pe_res.get("expiry", "") if pe_res else (prev_rec.get("pe") or {}).get("expiry", ""),
+            "entry": prev_pe_entry if (pe_res and pe_res.get("contract") == (prev_rec.get("pe") or {}).get("contract") and prev_pe_entry > 0) else est_prem,
+        }
+        pe_obj["margin"] = int(round(pe_obj["entry"] * lot_size))
+
+        comp_name = prev_rec.get("company_name", f"{sym} Ltd")
+        sector = prev_rec.get("sector", "Other F&O")
+
+        new_universe.append({
+            "symbol": sym,
+            "company_name": comp_name,
+            "sector": sector,
+            "eq_token": eq_tok,
+            "cmp": cmp,
+            "chg_pct": chg_pct,
+            "h20": h20,
+            "l20": l20,
+            "h60": h60,
+            "l60": l60,
+            "pct_h20": pct_h20,
+            "pct_l20": pct_l20,
+            "pct_h60": pct_h60,
+            "ema20": ema20,
+            "ema50": ema50,
+            "ema20_dist": ema20_dist,
+            "rsi": rsi,
+            "rvol": rvol,
+            "atr_pct": atr_pct,
+            "nr7": nr7,
+            "inside_bar": inside_bar,
+            "squeeze_ratio": squeeze_ratio,
+            "ret5": ret5,
+            "ret20": ret20,
+            "rs_5d": rs_5d,
+            "rs_20d": rs_20d,
+            "oi_chg_pct": oi_chg,
+            "buildup": buildup,
+            "lot_size": lot_size,
+            "ce": ce_obj,
+            "pe": pe_obj,
+        })
+
+        # Bullish Breakout Screening (Fresh pivot breakouts, C&H, Multi-Month & NR7 Coils)
+        if (-1.8 <= pct_h20 <= 11.0) and cmp >= ema20 and ema20 >= ema50 * 0.99 and 52.0 <= rsi <= 84.0 and rvol >= 0.70 and cmp > l20 * 1.02:
+            if cmp >= h60 * 0.992:
+                horizon, setup_name, patt = "Monthly Holding", "Multi-Month Base Breakout", "Multi-Month Base / Stage-2 Transition"
+            elif nr7 or squeeze_ratio <= 0.78:
+                horizon, setup_name, patt = "Weekly Holding", "NR7 Squeeze Breakout", "NR7 / VCP Compression Coil"
+            elif -1.2 <= pct_h20 <= 2.8:
+                horizon, setup_name, patt = "Weekly Holding", "Cup & Handle Breakout", "Cup & Handle / 20D Pivot Breakout"
+            else:
+                horizon, setup_name, patt = "Daily F&O", "Momentum Pivot Breakout", "Stage-2 Daily Momentum Breakout"
+
+            sc = 72
+            if rvol >= 1.8: sc += 10
+            elif rvol >= 1.1: sc += 5
+            if 58 <= rsi <= 74: sc += 7
+            if ema20 > ema50: sc += 5
+            if rs_5d >= 1.5: sc += 4
+            if pct_h60 >= -1.5: sc += 4
+            if -0.5 <= pct_h20 <= 3.0: sc += 3
+            sc = min(max(sc, 68), 98)
+
+            stage = "LIVE BREAKOUT" if pct_h20 >= 0 else ("IMMINENT PIVOT" if pct_h20 >= -0.8 else "BASE SQUEEZE")
+            if pct_h20 > 5.0:
+                stage = f"EXTENDED (+{pct_h20}%)"
+
+            sl_val = round(min(cmp * 0.985, max(h20 * 0.975, ema20 * 0.982, cmp * 0.955)), 2)
+            risk = max(cmp - sl_val, cmp * 0.015)
+            t1_val = round(cmp + risk * 1.6, 2)
+            t2_val = round(cmp + risk * 2.5, 2)
+            opt_e = round(ce_obj["entry"], 2)
+            opt_sl = round(opt_e * 0.70, 2)
+            opt_t1 = round(opt_e * 1.45, 2)
+            opt_t2 = round(opt_e * 1.95, 2)
+
+            bo_item = {
+                "symbol": sym,
+                "company_name": comp_name,
+                "cmp": cmp,
+                "resistance": h20,
+                "base_floor": round(max(l20, ema20 * 0.96), 2),
+                "ema20": ema20,
+                "ema50": ema50,
+                "pct_dist": pct_h20,
+                "stage": stage,
+                "score": sc,
+                "sector": sector,
+                "horizon": horizon,
+                "setup_name": setup_name,
+                "pattern": patt,
+                "rsi": rsi,
+                "rvol": rvol,
+                "trade_type": "LONG",
+                "eq_token": eq_tok,
+                "is_failed": False,
+                "fail_reason": "",
+                "data_source": src_label,
+                "stock_trade": {
+                    "entry": cmp,
+                    "sl": sl_val,
+                    "tgt1": t1_val,
+                    "tgt2": t2_val,
+                    "rr": "1:1.6",
+                    "potential_pct": f"+{round((t1_val - cmp) / cmp * 100, 1)}% / +{round((t2_val - cmp) / cmp * 100, 1)}%",
+                },
+                "option_trade": {
+                    "strike": ce_obj["strike"],
+                    "entry": opt_e,
+                    "sl": opt_sl,
+                    "tgt1": opt_t1,
+                    "tgt2": opt_t2,
+                    "rr": 1.5,
+                    "lot_size": lot_size,
+                    "margin_required": ce_obj["margin"],
+                    "profit_tgt1": int(round((opt_t1 - opt_e) * lot_size)),
+                    "profit_tgt2": int(round((opt_t2 - opt_e) * lot_size)),
+                    "contract": ce_obj["contract"],
+                    "token": ce_obj["token"],
+                    "expiry": ce_obj["expiry"],
+                    "source": src_label,
+                },
+            }
+            enrich_setup_item(bo_item, is_bull=True)
+            new_breakouts.append(bo_item)
+
+        # Bearish Breakdown Screening (20D Floor Cracks below 20 EMA)
+        elif (-11.0 <= pct_l20 <= 1.5) and cmp <= ema20 and rsi <= 46.0 and cmp < h20 * 0.98:
+            sc = 72
+            if rvol >= 1.5: sc += 10
+            if rsi <= 36: sc += 8
+            if ema20 < ema50: sc += 6
+            if rs_5d <= -1.5: sc += 5
+            sc = min(max(sc, 68), 97)
+
+            stage = "LIVE BREAKDOWN" if pct_l20 <= 0 else "FLOOR PRESSURE"
+            sl_val = round(max(cmp * 1.015, min(l20 * 1.025, ema20 * 1.018, cmp * 1.045)), 2)
+            risk = max(sl_val - cmp, cmp * 0.015)
+            t1_val = round(cmp - risk * 1.6, 2)
+            t2_val = round(cmp - risk * 2.5, 2)
+            opt_e = round(pe_obj["entry"], 2)
+            opt_sl = round(opt_e * 0.70, 2)
+            opt_t1 = round(opt_e * 1.45, 2)
+            opt_t2 = round(opt_e * 1.95, 2)
+
+            bd_item = {
+                "symbol": sym,
+                "company_name": comp_name,
+                "cmp": cmp,
+                "resistance": h20,
+                "base_floor": l20,
+                "ema20": ema20,
+                "ema50": ema50,
+                "pct_dist": pct_l20,
+                "stage": stage,
+                "score": sc,
+                "sector": sector,
+                "horizon": "Weekly Holding" if ema20 < ema50 else "Daily F&O",
+                "setup_name": "20D Floor Breakdown",
+                "pattern": "Support Floor Crack / Stage-4 Downtrend",
+                "rsi": rsi,
+                "rvol": rvol,
+                "trade_type": "SHORT",
+                "eq_token": eq_tok,
+                "is_failed": False,
+                "fail_reason": "",
+                "data_source": src_label,
+                "stock_trade": {
+                    "entry": cmp,
+                    "sl": sl_val,
+                    "tgt1": t1_val,
+                    "tgt2": t2_val,
+                    "rr": "1:1.6",
+                    "potential_pct": f"-{round((cmp - t1_val) / cmp * 100, 1)}% / -{round((cmp - t2_val) / cmp * 100, 1)}%",
+                },
+                "option_trade": {
+                    "strike": pe_obj["strike"],
+                    "entry": opt_e,
+                    "sl": opt_sl,
+                    "tgt1": opt_t1,
+                    "tgt2": opt_t2,
+                    "rr": 1.5,
+                    "lot_size": lot_size,
+                    "margin_required": pe_obj["margin"],
+                    "profit_tgt1": int(round((opt_t1 - opt_e) * lot_size)),
+                    "profit_tgt2": int(round((opt_t2 - opt_e) * lot_size)),
+                    "contract": pe_obj["contract"],
+                    "token": pe_obj["token"],
+                    "expiry": pe_obj["expiry"],
+                    "source": src_label,
+                },
+            }
+            enrich_setup_item(bd_item, is_bull=False)
+            new_breakdowns.append(bd_item)
+
+    if len(new_universe) >= 100 and (new_breakouts or new_breakdowns):
+        new_breakouts.sort(key=lambda x: (x.get("score", 0), x.get("rvol", 0)), reverse=True)
+        new_breakdowns.sort(key=lambda x: (x.get("score", 0), x.get("rvol", 0)), reverse=True)
+        _UNIVERSE_PRO_OVERRIDE = new_universe
+        VERIFIED_BREAKOUT_DATA[:] = new_breakouts[:90]
+        if new_breakdowns:
+            VERIFIED_BREAKDOWN_DATA[:] = new_breakdowns[:45]
+        _SCREEN_CACHE["timestamp"] = 0
+        PRO_SCANNERS_CACHE["ts"] = 0.0
+        DAILY_PLAN_CACHE["ts"] = 0.0
+        OI_CACHE.clear()
+        _LAST_UNIVERSE_RESCAN = {
+            "tag": session_tag or _get_effective_session_tag(),
+            "ts": time.time(),
+            "scanned": len(results),
+            "duration": round(time.time() - t0, 2),
+            "status": "auto_live",
+        }
+        return True
+    return False
+
+
+def auto_rescan_218_if_needed(force: bool = False) -> dict:
+    """Thread-safe zero-intervention check: rescans all 218 stocks once per new trading session, every 15m live, or on force."""
+    target_tag = _get_effective_session_tag()
+    now_ts = time.time()
+    cur_tag = _LAST_UNIVERSE_RESCAN.get("tag", "")
+    last_ts = float(_LAST_UNIVERSE_RESCAN.get("ts", 0.0))
+
+    needs_scan = False
+    if force and (now_ts - last_ts > 60.0):
+        needs_scan = True
+    elif cur_tag != target_tag:
+        needs_scan = True
+    elif target_tag.endswith("_LIVE") and (now_ts - last_ts > 900.0):
+        needs_scan = True
+
+    if needs_scan:
+        with _RESCAN_LOCK:
+            now_ts = time.time()
+            cur_tag = _LAST_UNIVERSE_RESCAN.get("tag", "")
+            last_ts = float(_LAST_UNIVERSE_RESCAN.get("ts", 0.0))
+            recheck = (
+                (force and (now_ts - last_ts > 60.0))
+                or (cur_tag != target_tag)
+                or (target_tag.endswith("_LIVE") and (now_ts - last_ts > 900.0))
+            )
+            if recheck:
+                rescan_218_universe_live(session_tag=target_tag)
+    return dict(_LAST_UNIVERSE_RESCAN)
+
 
 def build_pro_scanners_payload(force: bool = False):
     """
@@ -9062,20 +9560,17 @@ def build_pro_scanners_payload(force: bool = False):
       3. Relative Strength Alpha Leaders (> Nifty)
       4. Futures OI Quadrant (Long Build / Short Cover / Short Build)
       5. Multi-Month 60D High & Golden Cross Leaders
-      6. Budget & High-Gamma Active DEC2026 Option Picks
+      6. Budget & High-Gamma Active Monthly Option Picks
       7. 10-Sector Rotation Matrix
     """
-    import time
+    auto_rescan_218_if_needed(force=force)
     now_ts = time.time()
     if not force and PRO_SCANNERS_CACHE.get("data") and (now_ts - PRO_SCANNERS_CACHE.get("ts", 0.0) < 30.0):
         return PRO_SCANNERS_CACHE["data"]
 
-    u_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "universe_pro_scan.json")
-    if not os.path.exists(u_path):
+    universe = get_universe_pro_data()
+    if not universe:
         return {"status": "empty", "counts": {}}
-
-    with open(u_path, "r", encoding="utf-8") as f:
-        universe = json.load(f)
 
     # Batch-refresh live equity quotes & active option quotes from Angel One
     live_quotes = {}
@@ -9247,11 +9742,11 @@ DAILY_PLAN_CACHE = {"ts": 0.0, "data": None}
 def build_daily_entry_plan_payload(force: bool = False):
     """
     Constructs Today's Institutional Daily Entry Plan combining:
-      1. Live Nifty 50 Index Triggers (CPR, Camarilla H3/L3, Max Pain, 08DEC2026 CE/PE)
+      1. Live Nifty 50 Index Triggers (CPR, Camarilla H3/L3, Max Pain, Active Weekly CE/PE)
       2. Top 6 Curated Bullish Call (CE) Entry Suggestions (Fresh A+ Breakouts + 20 EMA Bounces + NR7 Coils)
       3. Top 6 Curated Bearish Put (PE) Entry Suggestions (Weak A+ Breakdowns + Floor Cracks)
     """
-    import time
+    auto_rescan_218_if_needed(force=force)
     now_ts = time.time()
     if not force and DAILY_PLAN_CACHE.get("data") and (now_ts - DAILY_PLAN_CACHE.get("ts", 0.0) < 30.0):
         return DAILY_PLAN_CACHE["data"]
@@ -9449,11 +9944,9 @@ async def telegram_daily_plan_endpoint():
 async def stock_xray_endpoint(symbol: str):
     try:
         sym = symbol.upper().strip().replace(".NS", "")
-        u_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "universe_pro_scan.json")
-        if not os.path.exists(u_path):
+        universe = get_universe_pro_data()
+        if not universe:
             return {"status": "error", "message": "Universe cache missing"}
-        with open(u_path, "r", encoding="utf-8") as f:
-            universe = json.load(f)
         match = next((dict(x) for x in universe if x["symbol"] == sym), None)
         if not match:
             return {"status": "not_found", "message": f"{sym} not in 218 F&O universe"}
@@ -9613,6 +10106,7 @@ async def telegram_trigger_scan_endpoint():
         SERVERLESS_DISPATCHED_TODAY["symbols"] = set()
 
     try:
+        auto_rescan_218_if_needed(force=False)
         try:
             valid_bo, _, valid_bd, _ = refresh_and_screen_fno_universe(200, force_live=True)
         except Exception:
@@ -9791,8 +10285,9 @@ async def telegram_trigger_cas_endpoint(force: bool = False):
         return {"status": "error", "message": str(e)}
 
 @app.get("/api/scan")
-async def scan_endpoint():
+async def scan_endpoint(full: int = 0):
     try:
+        rescan_meta = auto_rescan_218_if_needed(force=(full == 1))
         nifty = get_live_nifty_context()
         catalysts = fetch_market_catalysts()
         
@@ -9808,6 +10303,7 @@ async def scan_endpoint():
 
         payload = {
             "status": "success",
+            "auto_rescan": rescan_meta,
             "nifty": nifty,
             "data_source": nifty.get("data_source", "Angel One Live (SmartAPI)"),
             "market_news": catalysts,
