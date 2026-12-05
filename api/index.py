@@ -976,7 +976,8 @@ HTML_PAGE = """<!DOCTYPE html>
     <title>Vickyvaio Breakouts | Institutional F&O Two-Way Terminal</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
@@ -3386,69 +3387,46 @@ HTML_PAGE = """<!DOCTYPE html>
                 </div>
             </div>
 
-            <!-- SUB-VIEW 1: SMART MONEY & SMC -->
-            <div id="mlPane_smart" class="ml-pane space-y-6">
-                <!-- Granular Sector Chips & Breadth -->
-                <div class="glass-card rounded-2xl p-4 border border-slate-800 space-y-3">
-                    <div class="flex justify-between items-center flex-wrap gap-2">
-                        <div class="text-xs font-black uppercase tracking-wider text-violet-300">📊 Move-Since-Open Sector Pulse (Click chip to filter tape)</div>
-                        <div class="text-xs font-mono text-slate-400" id="mlBreadthMeta">Adv: -- | Dec: --</div>
+            <!-- SUB-VIEW 1: SMART MONEY & WATERFALL CANVAS (1:1 heysanjeevv/market-lab Layout) -->
+            <div id="mlPane_smart" class="ml-pane space-y-4">
+                <div class="rounded-2xl p-4 border border-slate-300 shadow-2xl overflow-x-auto" style="background:#edf0f3;color:#141a26;font-family:'JetBrains Mono',monospace;">
+                    <div class="flex items-center justify-between gap-3 pb-2.5 mb-2 border-b border-slate-300 flex-wrap">
+                        <div class="flex items-baseline gap-3">
+                            <span style="font:700 18px 'Barlow Condensed',sans-serif;letter-spacing:.6px;color:#141a26;">SMART MONEY</span>
+                            <span class="text-[11px] text-slate-600">Every F&amp;O stock and NIFTY, BANKNIFTY, SENSEX: displacement, structure, zones &amp; liquidity</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px] font-bold">
+                            <span class="inline-flex items-center gap-1.5 text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span><span id="mlLiveStamp">LIVE</span></span>
+                            <button onclick="openMlChartModal('NIFTY','5m')" class="px-2.5 py-1 rounded bg-white border border-slate-300 text-slate-800 hover:bg-slate-100">📈 NIFTY Chart</button>
+                        </div>
                     </div>
-                    <div id="mlSectorChips" class="flex flex-wrap gap-2"></div>
-                </div>
 
-                <!-- Interactive SMC Structure Panel (On-Demand BOS/CHoCH/OB/FVG/Sweeps) -->
-                <div class="glass-card rounded-2xl p-5 border border-cyan-500/30 bg-slate-950/70 space-y-4">
-                    <div class="flex justify-between items-center flex-wrap gap-3">
-                        <div>
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-xs font-black uppercase tracking-wider text-cyan-300">🧠 Smart Money Concepts (SMC) Engine</span>
-                                <span id="mlSmcBiasBadge" class="px-2 py-0.5 rounded text-[10px] font-black bg-slate-800 text-slate-300">LOADING</span>
-                            </div>
-                            <div class="text-[11px] text-slate-400 mt-0.5" id="mlSmcMeta">Fractal Swings • BOS / CHoCH • Unbroken Order Blocks • Fair Value Gaps • PDH/PDL Sweeps</div>
-                        </div>
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <button onclick="loadMlSmcChart('NIFTY', currentMlTf)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-sky-300 border border-slate-700">NIFTY</button>
-                            <button onclick="loadMlSmcChart('BANKNIFTY', currentMlTf)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-sky-300 border border-slate-700">BANKNIFTY</button>
-                            <select id="mlSmcTfSelect" onchange="loadMlSmcChart(currentMlSmcSym, this.value)" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                                <option value="15m" selected>15m Intraday</option>
-                                <option value="5m">5m Scalp</option>
-                                <option value="1h">1H Swing</option>
-                                <option value="1d">1D Daily</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                        <div class="lg:col-span-7 bg-slate-900/70 rounded-xl border border-slate-800 p-3">
-                            <div id="mlSmcChartBox" class="w-full h-64 flex items-center justify-center text-xs text-slate-500">Loading SMC price action...</div>
-                        </div>
-                        <div class="lg:col-span-5 space-y-2.5 text-xs" id="mlSmcLevelsBox">
-                            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-400">Loading Order Blocks, FVGs &amp; Liquidity Sweeps...</div>
-                        </div>
-                    </div>
-                </div>
+                    <!-- 3 Index Ladder Cards -->
+                    <div id="mlIndexCards" class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-2"></div>
 
-                <!-- Waterfall: Strongest vs Weakest Since Open -->
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div class="glass-card rounded-2xl p-5 border border-emerald-500/25 space-y-3">
-                        <h3 class="text-sm font-black text-emerald-400">🚀 Waterfall Leaders (Strongest Move Since Open)</h3>
-                        <div id="mlWaterfallBull" class="space-y-1.5 text-xs"></div>
+                    <!-- Main 640px Smart Money Canvas Stage -->
+                    <div id="mlStage" class="relative w-full min-w-[980px]" style="height:640px;">
+                        <canvas id="mlBgCanvas" style="position:absolute;inset:0;width:100%;height:100%;"></canvas>
+                        <div id="mlLagLabel" style="position:absolute;font-size:9.5px;color:#6b7385;letter-spacing:.5px;white-space:nowrap;"></div>
+                        <div id="mlLeadLabel" style="position:absolute;font-size:9.5px;color:#6b7385;letter-spacing:.5px;white-space:nowrap;"></div>
+                        <div id="mlCountsBox" style="position:absolute;top:4px;text-align:left;font-size:9.5px;font-weight:700;pointer-events:none;">
+                            <div style="color:#2f9e5f;">▲ BULLISH</div>
+                            <div id="mlBullCount" style="font:700 20px 'JetBrains Mono',monospace;color:#2f9e5f;line-height:1;">--</div>
+                            <div style="color:#d6455d;margin-top:2px;">▼ BEARISH</div>
+                            <div id="mlBearCount" style="font:700 20px 'JetBrains Mono',monospace;color:#d6455d;line-height:1;">--</div>
+                        </div>
+                        <div id="mlSectorChips" style="position:absolute;display:flex;flex-direction:column;gap:2px;overflow:hidden;"></div>
+                        <div id="mlTilesHost" style="position:absolute;top:0;right:0;bottom:0;">
+                            <div id="mlHbull" style="position:absolute;left:0;right:0;display:flex;gap:3px;"></div>
+                            <div id="mlHbear" style="position:absolute;left:0;right:0;display:flex;gap:3px;"></div>
+                        </div>
                     </div>
-                    <div class="glass-card rounded-2xl p-5 border border-rose-500/25 space-y-3">
-                        <h3 class="text-sm font-black text-rose-400">🩸 Waterfall Laggards (Weakest Move Since Open)</h3>
-                        <div id="mlWaterfallBear" class="space-y-1.5 text-xs"></div>
+                    <div class="text-[10.5px] text-slate-500 mt-2 leading-snug">
+                        Lines: every F&amp;O stock's move since the open (green above, red below, indices blue dashed). Waterfall: strongest at top, weakest at bottom; top 20 &amp; bottom 20 connect to live ladder tiles. Hover any line, bar, sector chip, or tile to inspect; click any stock or index to launch its interactive TradingView SMC + Swing Backtest Chart.
                     </div>
-                </div>
-
-                <!-- Live Tape Grid -->
-                <div class="glass-card rounded-2xl p-5 border border-slate-800 space-y-3">
-                    <div class="flex justify-between items-center flex-wrap gap-2">
-                        <h3 class="text-sm font-black text-white">🧱 218 F&amp;O Smart Money Tape <span id="mlTapeFilterLabel" class="text-xs text-violet-300 font-mono ml-2">ALL SECTORS</span></h3>
-                        <button onclick="filterMlSector('ALL')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">Reset Sector Filter</button>
-                    </div>
-                    <div id="mlTilesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5"></div>
                 </div>
             </div>
+            <div id="mlFloatTip" style="position:fixed;display:none;pointer-events:none;background:#141a26;color:#fff;padding:5px 8px;border-radius:4px;font:11px 'JetBrains Mono',monospace;z-index:90;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.3);"></div>
 
             <!-- SUB-VIEW 2: SECTOR ALPHA MAP -->
             <div id="mlPane_sector" class="ml-pane hidden space-y-6">
@@ -3552,6 +3530,58 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
 
         </div><!-- END view_market_lab -->
+
+        <!-- MODAL: 📈 TRADINGVIEW LIGHTWEIGHT CHARTS SMC + SWING OVERLAY (1:1 docs/swing-chart.png) -->
+        <div id="mlChartModal" onclick="if(event.target.id==='mlChartModal') closeMlChartModal()" style="position:fixed;inset:0;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:14px;z-index:80;">
+            <div id="mlChartBox" style="background:#ffffff;color:#141a26;border:1px solid #d9dee6;border-left:5px solid #2f9e5f;border-radius:10px;width:100%;max-width:1320px;max-height:93vh;overflow:auto;padding:16px 18px;box-shadow:0 24px 60px rgba(0,0,0,0.45);font-family:'JetBrains Mono',monospace;">
+                <!-- Top Header -->
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+                    <div>
+                        <h2 id="mlModalSym" style="margin:0;font:700 24px 'Barlow Condensed',sans-serif;letter-spacing:.5px;color:#141a26;">HAL</h2>
+                        <div id="mlModalSub" style="font-size:11px;color:#6b7385;margin-top:2px;">DEFENCE • LIVE</div>
+                        <div id="mlModalPrice" style="font-size:15px;font-weight:700;margin-top:3px;color:#141a26;">₹--</div>
+                    </div>
+                    <button onclick="closeMlChartModal()" style="border:1px solid #d9dee6;background:#fff;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer;color:#141a26;">✕</button>
+                </div>
+                <!-- Controls Row: TF pills + Layer toggles + Swing Rule dropdowns -->
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;margin-bottom:10px;">
+                    <span id="mlModalTfs" style="display:inline-flex;gap:4px;"></span>
+                    <span style="width:8px;"></span>
+                    <span id="mlModalLayers" style="display:inline-flex;gap:4px;flex-wrap:wrap;"></span>
+                    <select id="mlModalStrat" onchange="loadMlChartTrades()" style="border:1px solid #3b5bdb;background:#f4f7ff;color:#141a26;border-radius:5px;padding:4px 8px;font:600 11px 'JetBrains Mono',monospace;">
+                        <option value="vcp">★ Swing system · VCP</option>
+                        <option value="breakout20">Swing · 20D Breakout</option>
+                        <option value="breakout55">Swing · 55D Breakout</option>
+                        <option value="pullback20">Swing · 20 EMA Pullback</option>
+                        <option value="nr7">Swing · NR7 Coil</option>
+                        <option value="inside">Swing · Inside Bar</option>
+                        <option value="pocket">Swing · Pocket Pivot</option>
+                        <option value="golden">Swing · Golden Cross</option>
+                    </select>
+                    <select id="mlModalExit" onchange="loadMlChartTrades()" style="border:1px solid #d9dee6;background:#fff;color:#141a26;border-radius:5px;padding:4px 8px;font:600 11px 'JetBrains Mono',monospace;">
+                        <option value="rr3_40">Default exit (3R / 40d)</option>
+                        <option value="rr2_20">Target 2R / 20d</option>
+                        <option value="trail3">3-ATR Trailing Stop</option>
+                        <option value="ema20">Close Below 20 EMA</option>
+                    </select>
+                </div>
+                <!-- Main Chart + Right Sidebar Grid -->
+                <div style="display:grid;grid-template-columns:1fr 310px;gap:14px;align-items:start;" class="ml-modal-grid">
+                    <div>
+                        <div id="mlLwcWrap" style="position:relative;height:460px;border:1px solid #d9dee6;border-radius:6px;background:#fff;overflow:hidden;">
+                            <div id="mlLwcContainer" style="width:100%;height:100%;"></div>
+                            <canvas id="mlOverlayCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;"></canvas>
+                        </div>
+                        <div id="mlTodayStrip" style="display:flex;gap:12px;overflow-x:auto;font-size:10.5px;border-top:1px solid #d9dee6;border-bottom:1px solid #d9dee6;padding:6px 4px;margin-top:8px;color:#334155;"></div>
+                        <div id="mlModalResearch" style="margin-top:12px;"></div>
+                    </div>
+                    <div style="font-size:11.5px;color:#141a26;">
+                        <div id="mlTradePanel" style="border:1px solid #d9dee6;border-radius:6px;padding:10px;background:#f8fafc;margin-bottom:10px;">Loading Swing System...</div>
+                        <div id="mlLevelsPanel" style="border:1px solid #d9dee6;border-radius:6px;padding:10px;background:#fff;line-height:1.5;">Loading SMC levels...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <!-- TAB 9: 📐 INSTITUTIONAL POSITION SIZER & LIVE TRADE TRACKER -->
         <div id="view_risk_desk" class="tab-view hidden space-y-6">
@@ -8584,17 +8614,33 @@ Strategy: Institutional Two-Way Systematic Execution`;
         }
 
         // =========================================================================
-        // 🧪 NSE MARKET LAB CONTROLLER (heysanjeevv/market-lab Integration)
+        // 🧪 NSE MARKET LAB CONTROLLER (1:1 heysanjeevv/market-lab Integration)
         // =========================================================================
         let mlSmartData = null;
+        let mlBySym = {};
+        let mlStageGeom = null;
+        let mlHover = null; // {type: 'stock'|'sector', key}
+        let mlRows = [];
         let mlSectorData = null;
         let mlSwingData = null;
         let currentMlSub = 'smart';
         let currentMlSmcSym = 'NIFTY';
-        let currentMlTf = '15m';
-        let currentMlSecFilter = 'ALL';
+        let currentMlTf = '1d';
         let currentMlSecHorizon = '1w';
         let activeMlDrillSector = null;
+
+        // TradingView Lightweight Charts Modal State
+        let mlLwcChart = null;
+        let mlCandleSeries = null;
+        let mlVwapSeries = null;
+        let mlModalSym = 'HAL';
+        let mlModalTf = '1d';
+        let mlModalChartData = null;
+        let mlModalTradesData = null;
+        let mlPriceLines = [];
+        let mlStructMarkers = [];
+        let mlLayers = { ob: true, fvg: true, structure: true, liquidity: true, vwap: false, trades: true };
+        let mlOvRunning = false;
 
         function switchMlSubTab(subId) {
             currentMlSub = subId;
@@ -8608,7 +8654,10 @@ Strategy: Institutional Two-Way Systematic Execution`;
             const active = document.getElementById('mlSubBtn_' + subId);
             if (active) active.className = 'ml-sub-btn px-4 py-2 rounded-xl text-xs font-black bg-violet-500 text-white shadow-lg shadow-violet-500/20 whitespace-nowrap';
 
-            if (subId === 'smart' && !mlSmartData) loadMarketLab(false);
+            if (subId === 'smart') {
+                if (!mlSmartData) loadMarketLab(false);
+                else setTimeout(() => { renderMlSmartMoneyStage(); }, 50);
+            }
             if (subId === 'sector' && !mlSectorData) loadMlSectorMap();
             if (subId === 'swing' && !mlSwingData) loadMlSwingLab('ALL');
             if (subId === 'research') loadMlResearchNote(document.getElementById('mlResSymbol')?.value || 'HAL');
@@ -8620,10 +8669,9 @@ Strategy: Institutional Two-Way Systematic Execution`;
             if (document.getElementById('mlSymbolInput')) document.getElementById('mlSymbolInput').value = clean;
             if (document.getElementById('mlBtSymbol')) document.getElementById('mlBtSymbol').value = clean;
             if (document.getElementById('mlResSymbol')) document.getElementById('mlResSymbol').value = clean;
-            loadMlSmcChart(clean, currentMlTf);
             if (currentMlSub === 'research') loadMlResearchNote(clean);
-            if (currentMlSub === 'swing') runMlBacktest();
-            showToast('🧪 Loaded Market Lab view for ' + clean);
+            else if (currentMlSub === 'swing') runMlBacktest();
+            else openMlChartModal(clean, (clean === 'NIFTY' || clean === 'BANKNIFTY' || clean === 'SENSEX') ? '5m' : '1d');
         }
 
         async function loadMarketLab(force = false) {
@@ -8634,8 +8682,9 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 const json = await res.json();
                 if (json.status === 'success' && json.data) {
                     mlSmartData = json.data;
-                    renderMlSmartMoney();
-                    loadMlSmcChart(currentMlSmcSym, currentMlTf);
+                    mlBySym = {};
+                    (mlSmartData.stocks || []).forEach(s => { mlBySym[s.symbol] = s; });
+                    renderMlSmartMoneyStage();
                     if (currentMlSub === 'sector' || force) loadMlSectorMap();
                     if (currentMlSub === 'swing' || force) loadMlSwingLab(document.getElementById('mlSwingStratSelect')?.value || 'ALL');
                 }
@@ -8646,180 +8695,638 @@ Strategy: Institutional Two-Way Systematic Execution`;
             }
         }
 
-        function filterMlSector(sec) {
-            currentMlSecFilter = sec;
-            renderMlSmartMoney();
+        // ---------- Dashed Mini Ladder Sparkline Canvas ----------
+        function mlDrawLadder(cv, bars, opt = {}) {
+            if (!cv || !bars || bars.length < 2) return;
+            const dpr = window.devicePixelRatio || 1;
+            const W = cv.clientWidth || 160;
+            const Hh = cv.clientHeight || 46;
+            if (!W || !Hh) return;
+            cv.width = W * dpr; cv.height = Hh * dpr;
+            const x = cv.getContext('2d');
+            x.setTransform(dpr, 0, 0, dpr, 0, 0);
+            x.clearRect(0, 0, W, Hh);
+            const lo = Math.min(...bars.map(b => b[2]));
+            const hi = Math.max(...bars.map(b => b[1]));
+            const pad = (hi - lo) * 0.08 || 1;
+            const Y = v => Hh - 3 - ((v - (lo - pad)) / ((hi + pad) - (lo - pad))) * (Hh - 6);
+            const n = bars.length, w = W / n, step = opt.step || 3, base = bars[0][0];
+            bars.forEach((b, i) => {
+                const up = b[3] >= base, top = Y(b[3]);
+                x.fillStyle = up ? (b[3] >= b[0] ? '#2f9e5f' : '#5cbf86') : (b[3] < b[0] ? '#d6455d' : '#e88a9a');
+                for (let y = Hh - 2; y > top; y -= step) {
+                    x.fillRect(i * w + 0.5, y, Math.max(1, w - 1.2), 1.1);
+                }
+            });
+            const last = bars[bars.length - 1][3], ly = Y(last);
+            x.strokeStyle = '#141a26'; x.setLineDash([2, 2]); x.lineWidth = 1;
+            x.beginPath(); x.moveTo(0, ly); x.lineTo(W, ly); x.stroke(); x.setLineDash([]);
         }
 
-        function renderMlSmartMoney() {
-            if (!mlSmartData) return;
-            const d = mlSmartData;
-            const bEl = document.getElementById('mlBreadthMeta');
-            if (bEl && d.breadth) {
-                bEl.innerText = `Adv: ${d.breadth.advances} • Dec: ${d.breadth.declines} • Nifty ${d.nifty?.price || '--'} (${d.nifty?.pct_change >= 0 ? '+' : ''}${d.nifty?.pct_change || 0}%) • ${d.timestamp}`;
-            }
-            const srcBadge = document.getElementById('mlSourceBadge');
-            if (srcBadge) srcBadge.innerText = d.feed_source || 'Market Lab Live';
-
-            const chipsBox = document.getElementById('mlSectorChips');
-            if (chipsBox) {
-                chipsBox.innerHTML = (d.sector_chips || []).map(c => {
-                    const pos = c.avg_open_move >= 0;
-                    const activeCls = (currentMlSecFilter === c.sector) ? 'ring-2 ring-violet-400' : '';
-                    return `<button onclick="filterMlSector('${c.sector}')" class="px-2.5 py-1.5 rounded-xl border ${pos ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-300'} text-[11px] font-bold hover:brightness-125 transition-all ${activeCls}">
-                        ${c.sector} <span class="font-mono">${pos ? '+' : ''}${c.avg_open_move}%</span> <span class="text-slate-400 text-[10px]">(${c.up_count}/${c.count})</span>
-                    </button>`;
-                }).join('');
-            }
-
-            const rowHtml = (x, isBull) => {
-                const mv = x.open_move_pct;
-                const barW = Math.min(100, Math.max(8, Math.abs(mv) * 18));
-                return `<div onclick="jumpMarketLabSymbol('${x.symbol}')" class="cursor-pointer p-2 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800/80 flex items-center justify-between gap-2 transition-all">
-                    <div class="flex items-center gap-2 min-w-[115px]">
-                        <span class="font-black text-white">${x.symbol}</span>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">${x.sm_sector}</span>
+        function renderMlIndexCards() {
+            const host = document.getElementById('mlIndexCards');
+            if (!host || !mlSmartData?.indices) return;
+            const names = { NIFTY: 'NIFTY', BANKNIFTY: 'BANKNIFTY', SENSEX: 'SENSEX' };
+            host.innerHTML = ['NIFTY', 'BANKNIFTY', 'SENSEX'].map(k => {
+                const x = mlSmartData.indices[k];
+                if (!x) return '';
+                const r = x.read || {}, st = r.struct, ob = r.ob, liq = r.liq || {};
+                const neg = x.pct < 0;
+                const tagCls = st ? (st.dir === 'bull' ? 'color:#2f9e5f;border-color:#2f9e5f;' : 'color:#d6455d;border-color:#d6455d;') : '';
+                return `<div onclick="openMlChartModal('${k}','5m')" style="background:#fff;border:1px solid ${neg ? '#f0a9b5' : '#9fd8b5'};border-radius:5px;position:relative;height:78px;overflow:hidden;cursor:pointer;">
+                    <canvas id="mlIc_${k}" style="position:absolute;left:0;top:0;width:100%;height:46px;"></canvas>
+                    <div style="position:absolute;left:6px;top:4px;background:rgba(255,255,255,0.92);padding:2px 6px;border-radius:3px;z-index:2;">
+                        <b style="font:700 13px 'Barlow Condensed',sans-serif;color:#141a26;display:block;line-height:1;">${names[k]} INDEX</b>
+                        <span style="font-size:11px;font-weight:700;color:${neg ? '#d6455d' : '#2f9e5f'};">${x.pct >= 0 ? '+' : ''}${x.pct.toFixed(2)}%</span>
+                        ${st ? `<span style="display:inline-block;margin-left:4px;font-size:9px;font-weight:700;border:1px solid;padding:0 4px;border-radius:3px;${tagCls}">${st.type} ${st.dir === 'bull' ? '↑' : '↓'}</span>` : ''}
                     </div>
-                    <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden max-w-[140px]">
-                        <div class="h-full ${isBull ? 'bg-emerald-400' : 'bg-rose-400'}" style="width:${barW}%"></div>
-                    </div>
-                    <div class="text-right font-mono">
-                        <span class="font-black ${isBull ? 'text-emerald-400' : 'text-rose-400'}">${mv >= 0 ? '+' : ''}${mv}%</span>
-                        <span class="text-slate-400 ml-1.5">₹${x.cmp}</span>
+                    <div style="position:absolute;right:0;top:20px;background:#141a26;color:#fff;font-size:10.5px;font-weight:700;padding:1px 6px;z-index:2;">${Number(x.ltp).toLocaleString('en-IN', {minimumFractionDigits:2})} ◂</div>
+                    <div style="position:absolute;left:0;right:0;bottom:0;height:30px;border-top:1px solid #edf0f3;padding:3px 8px;font-size:10px;display:flex;justify-content:space-between;align-items:center;background:#fff;color:#141a26;">
+                        <span><span style="color:#6b7385;">OB</span> <b>${ob ? Math.abs(ob.dist_pct) + '% ' + (ob.dist_pct < 0 ? 'below' : 'above') : '--'}</b> • <span style="color:#6b7385;">LIQ</span> <b>${(liq.swept || []).length ? liq.swept.join(',') + ' swept' : 'not swept'}</b></span>
+                        ${x.expiry ? `<span style="border:1px solid #d9dee6;border-radius:3px;padding:1px 5px;font-size:9.5px;color:#334155;">${x.expiry}</span>` : ''}
                     </div>
                 </div>`;
-            };
+            }).join('');
+            requestAnimationFrame(() => {
+                ['NIFTY', 'BANKNIFTY', 'SENSEX'].forEach(k => {
+                    const el = document.getElementById('mlIc_' + k);
+                    if (el && mlSmartData.indices[k]?.bars) mlDrawLadder(el, mlSmartData.indices[k].bars, { step: 3 });
+                });
+            });
+        }
 
-            const bullEl = document.getElementById('mlWaterfallBull');
-            if (bullEl) bullEl.innerHTML = (d.waterfall_bull || []).slice(0, 10).map(x => rowHtml(x, true)).join('');
-            const bearEl = document.getElementById('mlWaterfallBear');
-            if (bearEl) bearEl.innerHTML = (d.waterfall_bear || []).slice(0, 10).map(x => rowHtml(x, false)).join('');
+        const mlYScale = v => Math.sign(v) * Math.log1p(Math.abs(v) / 0.12);
 
-            const lbl = document.getElementById('mlTapeFilterLabel');
-            if (lbl) lbl.innerText = currentMlSecFilter === 'ALL' ? 'ALL 218 F&O (Top Movers Since Open)' : currentMlSecFilter;
+        function renderMlSmartMoneyStage() {
+            if (!mlSmartData) return;
+            const stampEl = document.getElementById('mlLiveStamp');
+            if (stampEl) stampEl.innerText = `LIVE • ${mlSmartData.timestamp || ''}`;
+            renderMlIndexCards();
 
-            const filtered = (d.tiles || []).filter(t => currentMlSecFilter === 'ALL' || t.sm_sector === currentMlSecFilter).slice(0, 48);
-            const grid = document.getElementById('mlTilesGrid');
-            if (grid) {
-                grid.innerHTML = filtered.map(t => {
-                    const pos = t.open_move_pct >= 0;
-                    return `<div onclick="jumpMarketLabSymbol('${t.symbol}')" class="cursor-pointer p-2.5 rounded-xl border ${pos ? 'bg-emerald-950/20 border-emerald-500/25 hover:border-emerald-400' : 'bg-rose-950/20 border-rose-500/25 hover:border-rose-400'} transition-all">
-                        <div class="flex justify-between items-center">
-                            <span class="font-black text-xs text-white truncate">${t.symbol}</span>
-                            <span class="text-[10px] font-mono font-black ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${t.open_move_pct}%</span>
+            const st = document.getElementById('mlStage');
+            if (!st || !st.clientWidth) return;
+
+            const bullEl = document.getElementById('mlBullCount');
+            const bearEl = document.getElementById('mlBearCount');
+            if (bullEl) bullEl.innerText = (mlSmartData.bull || []).length;
+            if (bearEl) bearEl.innerText = (mlSmartData.bear || []).length;
+
+            // Compute stage geometry mirroring smart.html
+            const W = st.clientWidth, Hs = st.clientHeight || 640;
+            const tilesW = Math.round(W * 0.37), wfW = Math.round(W * 0.065), gap = Math.round(W * 0.068);
+            const chartR = W - tilesW - gap - wfW;
+            const CH = 118, L = CH + 26, T = 26, B = Hs - 18;
+            const vals = (mlSmartData.stocks || []).map(s => s.from_open).sort((a, b) => a - b);
+            const q = f => vals.length ? vals[Math.floor(f * (vals.length - 1))] : 0;
+            const hiV = Math.max(0.5, Math.min(8, q(0.985) || 2.5));
+            const loV = Math.min(-0.5, Math.max(-8, q(0.015) || -2.5));
+            const tTop = mlYScale(hiV), tBot = mlYScale(loV);
+            const Y = v => T + ((tTop - mlYScale(Math.max(loV, Math.min(hiV, v)))) / Math.max(tTop - tBot, 0.01)) * (B - T);
+            const maxMin = Math.max(60, ...((mlSmartData.stocks || []).map(s => (s.path && s.path.length) ? s.path[s.path.length - 1][0] : 375)));
+            const X = m => L + (m / maxMin) * (chartR - L);
+            const g = { W, Hs, L, CH, T, B, chartR, wfL: chartR, wfR: chartR + wfW, tilesL: W - tilesW, tilesW, Y, X, hiV, loV, maxMin };
+            mlStageGeom = g;
+
+            // Left Sector Chips
+            const chipsBox = document.getElementById('mlSectorChips');
+            if (chipsBox) {
+                chipsBox.style.left = '0px'; chipsBox.style.top = g.T + 'px'; chipsBox.style.width = g.CH + 'px'; chipsBox.style.height = (g.B - g.T) + 'px';
+                const secs = (mlSmartData.sectors || []).slice(0, 18);
+                chipsBox.innerHTML = secs.map(c => {
+                    const tot = Math.max(c.up + c.down, 1);
+                    const upBars = '<i style="flex:1;background:#2f9e5f;"></i>'.repeat(c.up);
+                    const dnBars = '<i style="flex:1;background:#d6455d;"></i>'.repeat(c.down);
+                    return `<div data-sec="${c.sector}" onmouseover="setMlHover('sector','${c.sector}',event)" onmouseout="clearMlHover()" onclick="switchMlSubTab('sector');drillMlSector('${c.sector}')" style="background:#fff;border:1px solid #d9dee6;border-radius:3px;height:26px;flex:none;padding:2px 5px;cursor:pointer;">
+                        <div style="display:flex;justify-content:space-between;font-size:9px;font-weight:700;color:#141a26;white-space:nowrap;">
+                            <span style="overflow:hidden;text-overflow:ellipsis;">${c.sector}</span>
+                            <span style="color:${c.pct >= 0 ? '#2f9e5f' : '#d6455d'};">${c.pct >= 0 ? '+' : ''}${c.pct.toFixed(1)}%</span>
                         </div>
-                        <div class="flex justify-between items-center text-[10px] text-slate-400 font-mono mt-1">
-                            <span>₹${t.cmp}</span>
-                            <span>Day ${t.chg_pct >= 0 ? '+' : ''}${t.chg_pct}%</span>
-                        </div>
+                        <div style="display:flex;gap:1px;margin-top:2px;height:3px;">${upBars}${dnBars}</div>
                     </div>`;
                 }).join('');
             }
+
+            // Labels & Counts position
+            const cntBox = document.getElementById('mlCountsBox');
+            if (cntBox) { cntBox.style.left = (g.wfR + 8) + 'px'; cntBox.style.top = (g.Hs / 2 - 42) + 'px'; }
+            const leadEl = document.getElementById('mlLeadLabel');
+            if (leadEl && (mlSmartData.sectors || []).length) {
+                const topS = mlSmartData.sectors[0], botS = mlSmartData.sectors[mlSmartData.sectors.length - 1];
+                leadEl.style.right = '4px'; leadEl.style.top = '4px';
+                leadEl.innerHTML = `LEADING <b>${topS.sector} ${topS.pct >= 0 ? '+' : ''}${topS.pct.toFixed(2)}%</b> &nbsp;•&nbsp; LAGGING <b>${botS.sector} ${botS.pct.toFixed(2)}%</b>`;
+            }
+
+            // Winner / Loser Tiles (Top 20 Bull top half, Bottom 20 Bear bottom half)
+            const tHost = document.getElementById('mlTilesHost');
+            if (tHost) { tHost.style.left = g.tilesL + 'px'; tHost.style.width = g.tilesW + 'px'; }
+            renderMlStageTiles(g);
+            requestAnimationFrame(() => drawMlStageCanvas(g));
         }
 
-        async function loadMlSmcChart(sym = 'NIFTY', tf = '15m') {
-            currentMlSmcSym = sym || 'NIFTY';
-            currentMlTf = tf || '15m';
-            const box = document.getElementById('mlSmcChartBox');
-            const lvlBox = document.getElementById('mlSmcLevelsBox');
-            if (box) box.innerHTML = `<div class="text-xs text-slate-400 animate-pulse">Scanning SMC structure on ${currentMlSmcSym} (${currentMlTf})...</div>`;
+        function mlTileHtml(s, big) {
+            if (!s) return '<div style="flex:1;visibility:hidden;"></div>';
+            const bull = s.side === 'bull';
+            const r = s.read || {}, st = r.struct;
+            const det = big ? `<div style="position:absolute;left:4px;bottom:4px;z-index:2;font-size:8.5px;line-height:1.25;background:rgba(255,255,255,0.92);padding:2px 4px;border-radius:2px;color:#141a26;">
+                <b>${st ? st.type + ' ' + (st.dir === 'bull' ? '↑' : '↓') : '--'}</b> • OB ${r.ob ? Math.abs(r.ob.dist_pct) + '%' : '--'}
+            </div>` : '';
+            return `<div class="ml-tile" data-sym="${s.symbol}" onclick="openMlChartModal('${s.symbol}','1d')" onmouseover="setMlHover('stock','${s.symbol}',event)" onmouseout="clearMlHover()" style="position:relative;flex:1;min-height:0;border:1px solid ${bull ? '#9fd8b5' : '#f0a9b5'};background:${bull ? '#e7f5ec' : '#fbe9ec'};border-radius:3px;overflow:hidden;cursor:pointer;">
+                <canvas style="position:absolute;inset:0;width:100%;height:100%;"></canvas>
+                <div style="position:absolute;left:3px;top:3px;background:rgba(255,255,255,0.92);border-radius:2px;padding:1px 4px;z-index:2;max-width:85%;">
+                    <b style="font:700 ${big ? 12 : 10.5}px 'Barlow Condensed',sans-serif;color:#141a26;display:block;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.symbol}</b>
+                    <span style="font-size:9.5px;font-weight:700;color:${bull ? '#2f9e5f' : '#d6455d'};">${s.from_open >= 0 ? '+' : ''}${s.from_open.toFixed(2)}%</span>
+                </div>
+                ${big ? `<div style="position:absolute;right:3px;bottom:3px;background:#141a26;color:#fff;font-size:9px;font-weight:700;padding:1px 4px;border-radius:2px;z-index:2;">₹${s.cmp}</div>` : ''}
+                ${det}
+            </div>`;
+        }
+
+        function renderMlStageTiles(g) {
+            const cols = [[13, 20], [8, 12], [4, 7], [1, 3]];
+            const div = Math.floor(g.Hs / 2);
+            const renderHalf = (id, list) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.style.top = (id === 'mlHbull' ? '20px' : (div + 8) + 'px');
+                el.style.height = (div - 28) + 'px';
+                const byR = {};
+                list.forEach(sym => { const s = mlBySym[sym]; if (s) byR[s.rank] = s; });
+                el.innerHTML = cols.map(([a, b], idx) => {
+                    const big = idx === cols.length - 1;
+                    let html = '';
+                    for (let r = a; r <= b; r++) html += mlTileHtml(byR[r], big);
+                    return `<div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:${big ? 1.55 : 1};">${html}</div>`;
+                }).join('');
+                el.querySelectorAll('.ml-tile').forEach(t => {
+                    const s = mlBySym[t.dataset.sym];
+                    const cv = t.querySelector('canvas');
+                    if (s && cv) mlDrawLadder(cv, s.bars, { step: 2 });
+                });
+            };
+            renderHalf('mlHbull', (mlSmartData.bull || []).slice(0, 20));
+            renderHalf('mlHbear', (mlSmartData.bear || []).slice(0, 20));
+        }
+
+        function mlMatchesHover(s) {
+            if (!mlHover) return true;
+            if (mlHover.type === 'stock') return s.symbol === mlHover.key;
+            if (mlHover.type === 'sector') return s.sector === mlHover.key;
+            return true;
+        }
+
+        function setMlHover(type, key, e) {
+            mlHover = { type, key };
+            if (mlStageGeom) drawMlStageCanvas(mlStageGeom);
+            const tip = document.getElementById('mlFloatTip');
+            if (tip && e) {
+                if (type === 'stock' && mlBySym[key]) {
+                    const s = mlBySym[key];
+                    tip.innerHTML = `<b>${s.symbol}</b> (${s.sector}) • ₹${s.cmp} • Since Open: <span style="color:${s.from_open >= 0 ? '#4ade80' : '#fb7185'}">${s.from_open >= 0 ? '+' : ''}${s.from_open}%</span> • Click for Chart`;
+                } else if (type === 'sector') {
+                    tip.innerHTML = `<b>${key}</b> • Click to open Sector Alpha Drilldown`;
+                }
+                tip.style.display = 'block';
+                tip.style.left = Math.min(window.innerWidth - 320, e.clientX + 12) + 'px';
+                tip.style.top = (e.clientY + 12) + 'px';
+            }
+        }
+
+        function clearMlHover() {
+            mlHover = null;
+            const tip = document.getElementById('mlFloatTip');
+            if (tip) tip.style.display = 'none';
+            if (mlStageGeom) drawMlStageCanvas(mlStageGeom);
+        }
+
+        function drawMlStageCanvas(g) {
+            const cv = document.getElementById('mlBgCanvas');
+            if (!cv || !g || !mlSmartData) return;
+            const dpr = window.devicePixelRatio || 1;
+            cv.width = g.W * dpr; cv.height = g.Hs * dpr;
+            const x = cv.getContext('2d');
+            x.setTransform(dpr, 0, 0, dpr, 0, 0);
+            x.clearRect(0, 0, g.W, g.Hs);
+
+            const y0 = g.Y(0);
+            // Horizontal reference % guides
+            x.font = '9.5px JetBrains Mono, monospace';
+            x.strokeStyle = '#dde2ea'; x.lineWidth = 1;
+            [-3, -1, 1, 3].forEach(pct => {
+                if (pct > g.hiV || pct < g.loV) return;
+                const yy = g.Y(pct);
+                x.beginPath(); x.moveTo(g.L, yy); x.lineTo(g.wfL, yy); x.stroke();
+                x.fillStyle = '#6b7385'; x.fillText((pct > 0 ? '+' : '') + pct + '%', g.L - 26, yy + 3);
+            });
+            x.fillStyle = '#3b5bdb'; x.fillText('0%', g.L - 20, y0 + 3);
+
+            // Multi-stock Move-Since-Open Spaghetti Paths
+            const stocks = mlSmartData.stocks || [];
+            stocks.forEach(s => {
+                if (!s.path || s.path.length < 2) return;
+                const m = mlMatchesHover(s);
+                const isSel = mlHover && mlHover.type === 'stock' && m;
+                const bull = s.side === 'bull';
+                x.lineWidth = isSel ? 2.2 : (s.rank <= 15 ? 1.1 : 0.65);
+                x.strokeStyle = isSel ? '#141a26' : (mlHover && !m ? 'rgba(180,190,205,0.18)' : (bull ? 'rgba(47,158,95,0.42)' : 'rgba(214,69,93,0.38)'));
+                x.beginPath();
+                s.path.forEach(([mOpen, v], i) => {
+                    const px = g.X(mOpen), py = g.Y(v);
+                    if (i === 0) x.moveTo(px, py);
+                    else x.lineTo(px, py);
+                });
+                x.stroke();
+            });
+
+            // Blue Dashed Index Overlays (NIFTY & BANKNIFTY)
+            x.setLineDash([5, 4]); x.lineWidth = 1.6;
+            ['NIFTY', 'BANKNIFTY'].forEach(k => {
+                const idxObj = mlSmartData.indices?.[k];
+                if (!idxObj?.path || idxObj.path.length < 2) return;
+                x.strokeStyle = '#3b5bdb';
+                x.beginPath();
+                idxObj.path.forEach(([mOpen, v], i) => {
+                    const px = g.X(mOpen), py = g.Y(v);
+                    if (i === 0) x.moveTo(px, py);
+                    else x.lineTo(px, py);
+                });
+                x.stroke();
+                const lastPt = idxObj.path[idxObj.path.length - 1];
+                const lx = g.X(lastPt[0]), ly = g.Y(lastPt[1]);
+                x.setLineDash([]); x.fillStyle = '#fff';
+                x.fillRect(lx - 58, ly - 7, 54, 13);
+                x.fillStyle = '#3b5bdb'; x.font = '700 9px JetBrains Mono'; x.fillText(k, lx - 55, ly + 3);
+                x.setLineDash([5, 4]);
+            });
+            x.setLineDash([]);
+
+            // Center Waterfall Histogram
+            const bullSyms = (mlSmartData.bull || []).map(s => mlBySym[s]).filter(Boolean);
+            const bearSyms = (mlSmartData.bear || []).map(s => mlBySym[s]).filter(Boolean).reverse();
+            const rows = [];
+            const mxd = Math.max(1, ...stocks.map(s => Math.abs(s.disp || 0.5)));
+            const wfW = g.wfR - g.wfL - 4;
+            bullSyms.forEach((s, i) => rows.push({ s, y: g.T + ((i + 0.5) * (y0 - g.T)) / Math.max(bullSyms.length, 1), h: (y0 - g.T) / Math.max(bullSyms.length, 1) }));
+            bearSyms.forEach((s, i) => rows.push({ s, y: y0 + ((i + 0.5) * (g.B - y0)) / Math.max(bearSyms.length, 1), h: (g.B - y0) / Math.max(bearSyms.length, 1) }));
+            mlRows = rows;
+
+            rows.forEach(r => {
+                const s = r.s, up = s.side === 'bull', strong = s.rank <= 20, m = mlMatchesHover(s);
+                const len = Math.max(3, (Math.abs(s.disp || 0.5) / mxd) * wfW);
+                x.fillStyle = (mlHover && mlHover.type === 'stock' && m) ? '#141a26' : (mlHover && !m ? (up ? 'rgba(47,158,95,0.12)' : 'rgba(214,69,93,0.12)') : (up ? (strong ? '#2f9e5f' : '#9fd8b5') : (strong ? '#d6455d' : '#f0a9b5')));
+                x.fillRect(g.wfL + 2, r.y - Math.max(0.6, r.h * 0.35), len, Math.max(1.2, r.h * 0.7));
+            });
+
+            // Brackets around Top 20 Winner & Bottom 20 Loser bars
+            const drawBrk = (a, b) => {
+                if (!a || !b) return;
+                const yA = a.y - a.h / 2 - 2, yB = b.y + b.h / 2 + 2;
+                x.strokeStyle = '#141a26'; x.lineWidth = 1.4;
+                [[g.wfL, 1], [g.wfR, -1]].forEach(([xx, d]) => {
+                    x.beginPath(); x.moveTo(xx + d * 6, yA); x.lineTo(xx, yA); x.lineTo(xx, yB); x.lineTo(xx + d * 6, yB); x.stroke();
+                });
+            };
+            if (bullSyms.length) drawBrk(rows[0], rows[Math.min(19, bullSyms.length - 1)]);
+            if (bearSyms.length) drawBrk(rows[rows.length - Math.min(20, bearSyms.length)], rows[rows.length - 1]);
+
+            // Curved Bezier Connectors from Waterfall Top/Bottom 20 to Right Tiles
+            const stRect = document.getElementById('mlStage').getBoundingClientRect();
+            rows.forEach(r => {
+                if (r.s.rank > 20) return;
+                const tEl = document.querySelector(`#mlTilesHost .ml-tile[data-sym="${r.s.symbol}"]`);
+                if (!tEl) return;
+                const b = tEl.getBoundingClientRect();
+                const tx = g.tilesL - 2, ty = b.top - stRect.top + b.height / 2;
+                const m = mlMatchesHover(r.s), sel = (mlHover && mlHover.type === 'stock' && m);
+                if (mlHover && !m) return;
+                x.strokeStyle = sel ? '#141a26' : (r.s.side === 'bull' ? 'rgba(47,158,95,0.65)' : 'rgba(214,69,93,0.65)');
+                x.lineWidth = sel ? 2 : 0.9;
+                x.setLineDash(sel ? [] : [4, 3]);
+                const sx = g.wfR, cx = (sx + tx) / 2;
+                x.beginPath(); x.moveTo(sx, r.y); x.bezierCurveTo(cx, r.y, cx, ty, tx, ty); x.stroke();
+            });
+            x.setLineDash([]);
+
+            // Blue Zero Baseline -> S-curve to center of Winner / Loser tiles
+            const divY = g.Hs / 2;
+            x.strokeStyle = '#2c3e8f'; x.lineWidth = 1.6;
+            x.beginPath(); x.moveTo(g.L, y0); x.lineTo(g.wfR, y0);
+            const cx0 = (g.wfR + g.tilesL) / 2;
+            x.bezierCurveTo(cx0, y0, cx0, divY, g.tilesL, divY); x.lineTo(g.W, divY); x.stroke();
+        }
+
+        // Interactive hover & click on Waterfall canvas bars
+        document.addEventListener('DOMContentLoaded', () => {
+            const cv = document.getElementById('mlBgCanvas');
+            if (cv) {
+                cv.addEventListener('mousemove', e => {
+                    if (!mlStageGeom || !mlRows.length) return;
+                    const rect = cv.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+                    if (mx >= mlStageGeom.wfL && mx <= mlStageGeom.wfR) {
+                        const hit = mlRows.find(r => Math.abs(my - r.y) <= Math.max(4, r.h * 0.6));
+                        if (hit) { setMlHover('stock', hit.s.symbol, e); cv.style.cursor = 'pointer'; return; }
+                    }
+                    cv.style.cursor = 'default';
+                    if (mlHover && mlHover.type === 'stock') clearMlHover();
+                });
+                cv.addEventListener('click', e => {
+                    if (!mlStageGeom || !mlRows.length) return;
+                    const rect = cv.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+                    if (mx >= mlStageGeom.wfL && mx <= mlStageGeom.wfR) {
+                        const hit = mlRows.find(r => Math.abs(my - r.y) <= Math.max(4, r.h * 0.6));
+                        if (hit) openMlChartModal(hit.s.symbol, '1d');
+                    }
+                });
+            }
+        });
+
+        // =========================================================================
+        // 📈 TRADINGVIEW LIGHTWEIGHT CHARTS SMC + SWING OVERLAY MODAL (1:1 swing-chart.png)
+        // =========================================================================
+        function openMlChartModal(sym, tf) {
+            mlModalSym = (sym || 'HAL').toUpperCase().trim();
+            const isIdx = (mlModalSym === 'NIFTY' || mlModalSym === 'BANKNIFTY' || mlModalSym === 'SENSEX');
+            mlModalTf = tf || (isIdx ? '5m' : '1d');
+            const m = document.getElementById('mlChartModal');
+            if (m) m.style.display = 'flex';
+            renderMlModalControls();
+            loadMlLwcChart();
+        }
+
+        function closeMlChartModal() {
+            const m = document.getElementById('mlChartModal');
+            if (m) m.style.display = 'none';
+        }
+
+        function renderMlModalControls() {
+            const tfsEl = document.getElementById('mlModalTfs');
+            if (tfsEl) {
+                tfsEl.innerHTML = [['1m','1m'],['5m','5m'],['15m','15m'],['60m','1H'],['1d','D']].map(([k, lbl]) =>
+                    `<button onclick="mlModalTf='${k}';renderMlModalControls();loadMlLwcChart()" style="border:1px solid ${k === mlModalTf ? '#141a26' : '#d9dee6'};background:${k === mlModalTf ? '#141a26' : '#fff'};color:${k === mlModalTf ? '#fff' : '#141a26'};border-radius:5px;padding:3px 9px;font:700 11px 'JetBrains Mono',monospace;cursor:pointer;">${lbl}</button>`
+                ).join('');
+            }
+            const layEl = document.getElementById('mlModalLayers');
+            if (layEl) {
+                layEl.innerHTML = [['ob','Order block'],['fvg','Fair value gaps'],['structure','Structure'],['liquidity','Liquidity'],['vwap','VWAP'],['trades','Trades']].map(([k, lbl]) => {
+                    const on = mlLayers[k];
+                    return `<button onclick="toggleMlLayer('${k}')" style="border:1px solid ${on ? '#3b5bdb' : '#d9dee6'};background:${on ? '#eef2ff' : '#fff'};color:${on ? '#3b5bdb' : '#6b7385'};border-radius:5px;padding:3px 8px;font:700 11px 'JetBrains Mono',monospace;cursor:pointer;">${lbl}</button>`;
+                }).join('');
+            }
+        }
+
+        function toggleMlLayer(k) {
+            mlLayers[k] = !mlLayers[k];
+            renderMlModalControls();
+            applyMlLwcLayers();
+            if (k === 'trades') loadMlChartTrades();
+        }
+
+        async function loadMlLwcChart() {
+            const sObj = mlBySym[mlModalSym];
+            const symEl = document.getElementById('mlModalSym');
+            const subEl = document.getElementById('mlModalSub');
+            const boxEl = document.getElementById('mlChartBox');
+            if (symEl) symEl.innerText = mlModalSym;
+            if (subEl) subEl.innerText = sObj ? `${sObj.sector} • ${sObj.side === 'bull' ? 'BULLISH' : 'BEARISH'} #${sObj.rank}` : 'NSE BENCHMARK INDEX';
+            if (boxEl && sObj) boxEl.style.borderLeftColor = (sObj.pct >= 0 ? '#2f9e5f' : '#d6455d');
+
+            const lvlEl = document.getElementById('mlLevelsPanel');
+            if (lvlEl) lvlEl.innerHTML = '<div style="color:#6b7385;">Loading candlestick &amp; SMC zones...</div>';
+
             try {
-                const res = await fetch(`/api/market-lab/smc?symbol=${encodeURIComponent(currentMlSmcSym)}&tf=${encodeURIComponent(currentMlTf)}&t=${Date.now()}`);
+                const res = await fetch(`/api/market-lab/smc?symbol=${encodeURIComponent(mlModalSym)}&tf=${encodeURIComponent(mlModalTf)}&t=${Date.now()}`);
                 const d = await res.json();
-                if (d.status !== 'success' || !d.candles || d.candles.length === 0) {
-                    if (box) box.innerHTML = `<div class="text-xs text-rose-400">${d.message || 'Unable to load candles.'}</div>`;
+                if (d.status !== 'success' || !d.candles || !d.candles.length) {
+                    if (lvlEl) lvlEl.innerHTML = `<div style="color:#d6455d;">${d.message || 'Unable to load chart data.'}</div>`;
                     return;
                 }
-                const biasBadge = document.getElementById('mlSmcBiasBadge');
-                if (biasBadge) {
-                    const isBull = (d.bias || '').includes('BULL');
-                    biasBadge.className = `px-2 py-0.5 rounded text-[10px] font-black ${isBull ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'}`;
-                    biasBadge.innerText = `${d.symbol} • ${d.tf} • ₹${d.price} • ${d.bias}`;
+                mlModalChartData = d;
+                const pDiff = d.prev ? ((d.ltp / d.prev) - 1) * 100 : 0;
+                const pEl = document.getElementById('mlModalPrice');
+                if (pEl) pEl.innerHTML = `₹${Number(d.ltp).toLocaleString('en-IN', {minimumFractionDigits:2})} • <span style="color:${pDiff >= 0 ? '#2f9e5f' : '#d6455d'};">${pDiff >= 0 ? '+' : ''}${pDiff.toFixed(2)}%</span>`;
+
+                const cont = document.getElementById('mlLwcContainer');
+                if (!mlLwcChart && window.LightweightCharts && cont) {
+                    mlLwcChart = LightweightCharts.createChart(cont, {
+                        layout: { background: { color: '#ffffff' }, textColor: '#6b7385', fontFamily: 'JetBrains Mono', fontSize: 11 },
+                        grid: { vertLines: { color: '#f0f2f5' }, horzLines: { color: '#f0f2f5' } },
+                        timeScale: { timeVisible: true, borderColor: '#d9dee6', rightOffset: 10 },
+                        rightPriceScale: { borderColor: '#d9dee6' },
+                        crosshair: { mode: 0 },
+                    });
+                    mlCandleSeries = mlLwcChart.addCandlestickSeries({ upColor: '#2f9e5f', downColor: '#d6455d', borderVisible: false, wickUpColor: '#2f9e5f', wickDownColor: '#d6455d' });
+                    mlVwapSeries = mlLwcChart.addLineSeries({ color: '#3b5bdb', lineWidth: 1.5, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+                    new ResizeObserver(() => {
+                        if (mlLwcChart && cont.clientWidth) mlLwcChart.applyOptions({ width: cont.clientWidth, height: cont.clientHeight });
+                    }).observe(cont);
                 }
-                const metaEl = document.getElementById('mlSmcMeta');
-                if (metaEl && d.liquidity) {
-                    metaEl.innerText = `PDH: ₹${d.liquidity.pdh} • PDL: ₹${d.liquidity.pdl} • PDC: ₹${d.liquidity.pdc}${d.vwap ? ' • VWAP: ₹' + d.vwap : ''}`;
+
+                if (mlCandleSeries) {
+                    mlModalTradesData = null;
+                    mlStructMarkers = [];
+                    mlCandleSeries.setData(d.candles.map(({ volume, ...c }) => c));
+                    mlCandleSeries.priceScale().applyOptions({ autoScale: true });
+                    const n = d.candles.length;
+                    const vis = { '1m': 160, '5m': 140, '15m': 130, '60m': 120, '1d': 180 }[mlModalTf] || 150;
+                    mlLwcChart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - vis), to: n + 14 });
                 }
-                renderMlSmcSvg(d, box);
 
-                const obHtml = (d.order_blocks || []).map(o => `<div class="flex justify-between p-2 rounded-lg bg-slate-900 border border-slate-800">
-                    <span class="font-bold ${o.dir.includes('BULL') ? 'text-emerald-400' : 'text-rose-400'}">${o.dir} (${o.from_event})</span>
-                    <span class="font-mono text-white">₹${o.lo} – ₹${o.hi} <span class="text-slate-400">(${o.dist_pct >= 0 ? '+' : ''}${o.dist_pct}%)</span></span>
-                </div>`).join('') || '<div class="text-slate-500">No active unbroken Order Blocks nearby.</div>';
-
-                const fvgHtml = (d.fvgs || []).map(g => `<div class="flex justify-between p-2 rounded-lg bg-slate-900 border border-slate-800">
-                    <span class="font-bold ${g.dir.includes('BULL') ? 'text-cyan-300' : 'text-amber-300'}">${g.dir} (${g.status})</span>
-                    <span class="font-mono text-white">₹${g.lo} – ₹${g.hi}</span>
-                </div>`).join('') || '<div class="text-slate-500">No open Fair Value Gaps.</div>';
-
-                const evHtml = (d.structure?.recent_events || []).slice(0, 4).map(e => `<span class="px-2 py-0.5 rounded text-[10px] font-mono ${e.dir === 'bull' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${e.type} ₹${e.level} (${e.time_str})</span>`).join(' ');
-                const sweepHtml = (d.liquidity?.sweeps || []).map(s => `<div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 font-bold">💧 ${s}</div>`).join('');
-
-                if (lvlBox) {
-                    lvlBox.innerHTML = `${sweepHtml}
-                        <div><div class="text-[10px] font-black text-slate-400 uppercase mb-1">Active Order Blocks</div><div class="space-y-1">${obHtml}</div></div>
-                        <div><div class="text-[10px] font-black text-slate-400 uppercase mb-1">Fair Value Gaps (FVG)</div><div class="space-y-1">${fvgHtml}</div></div>
-                        <div><div class="text-[10px] font-black text-slate-400 uppercase mb-1">Recent Structure Breaks</div><div class="flex flex-wrap gap-1">${evHtml || '<span class="text-slate-500">None</span>'}</div></div>`;
-                }
+                applyMlLwcLayers();
+                renderMlLevelsPanel();
+                renderMlTodayTimeline();
+                loadMlChartTrades();
+                loadMlChartResearch();
+                if (!mlOvRunning) { mlOvRunning = true; requestAnimationFrame(drawMlOverlayCanvas); }
             } catch (e) {
-                if (box) box.innerHTML = '<div class="text-xs text-rose-400">SMC engine error loading chart.</div>';
+                if (lvlEl) lvlEl.innerHTML = '<div style="color:#d6455d;">Chart load error.</div>';
             }
         }
 
-        function renderMlSmcSvg(d, container) {
-            if (!container) return;
-            const cs = d.candles || [];
-            if (cs.length < 5) return;
-            const W = 680, H = 240, padL = 10, padR = 56, padT = 14, padB = 18;
-            let lo = Math.min(...cs.map(c => c.l));
-            let hi = Math.max(...cs.map(c => c.h));
-            if (d.liquidity) {
-                lo = Math.min(lo, d.liquidity.pdl || lo);
-                hi = Math.max(hi, d.liquidity.pdh || hi);
+        function applyMlLwcLayers() {
+            if (!mlModalChartData || !mlCandleSeries) return;
+            const r = mlModalChartData.read || {}, ch = r.chart || {};
+            if (mlVwapSeries) mlVwapSeries.setData(mlLayers.vwap ? (ch.vwap || []) : []);
+            mlStructMarkers = mlLayers.structure ? (ch.events || []).map(e => ({
+                time: e.time,
+                position: e.dir === 'bull' ? 'belowBar' : 'aboveBar',
+                color: e.dir === 'bull' ? '#2f9e5f' : '#d6455d',
+                shape: e.dir === 'bull' ? 'arrowUp' : 'arrowDown',
+                text: e.type,
+            })) : [];
+            mlPriceLines.forEach(l => mlCandleSeries.removePriceLine(l));
+            mlPriceLines = [];
+            const lq = r.liquidity || {};
+            if (mlLayers.liquidity) {
+                [['pdh', 'PDH', '#c05621'], ['pdl', 'PDL', '#c05621'], ['or_hi', 'Opening range', '#6b7385'], ['or_lo', '', '#6b7385']].forEach(([k, ttl, col]) => {
+                    if (lq[k] != null) mlPriceLines.push(mlCandleSeries.createPriceLine({ price: lq[k], color: col, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: ttl }));
+                });
             }
-            const span = Math.max(hi - lo, 0.01);
-            const yOf = p => padT + ((hi - p) / span) * (H - padT - padB);
-            const step = (W - padL - padR) / cs.length;
-            const cw = Math.max(2, step * 0.65);
+            updateMlMarkers();
+        }
 
-            let parts = [];
-            // Order Block bands
-            (d.order_blocks || []).slice(0, 2).forEach(ob => {
-                const y1 = yOf(ob.hi), y2 = yOf(ob.lo);
-                const col = ob.dir.includes('BULL') ? 'rgba(16,185,129,0.16)' : 'rgba(244,63,94,0.16)';
-                parts.push(`<rect x="${padL}" y="${Math.min(y1,y2)}" width="${W - padL - padR}" height="${Math.max(2, Math.abs(y2 - y1))}" fill="${col}" />`);
-            });
-            // PDH / PDL dashed lines
-            if (d.liquidity?.pdh) {
-                const yp = yOf(d.liquidity.pdh);
-                parts.push(`<line x1="${padL}" y1="${yp}" x2="${W - padR}" y2="${yp}" stroke="#fbbf24" stroke-dasharray="4 3" stroke-width="1" />`);
-                parts.push(`<text x="${W - padR + 4}" y="${yp + 3}" fill="#fbbf24" font-size="9" font-family="monospace">PDH ${d.liquidity.pdh}</text>`);
+        function updateMlMarkers() {
+            if (!mlCandleSeries || !mlModalChartData) return;
+            const have = new Set((mlModalChartData.candles || []).map(c => c.time));
+            const m = mlStructMarkers.filter(k => have.has(k.time));
+            if (mlLayers.trades && mlModalTradesData?.trades && mlModalTradesData.sym === mlModalSym) {
+                mlModalTradesData.trades.forEach(t => {
+                    if (have.has(t.t_in)) m.push({ time: t.t_in, position: 'belowBar', color: '#2563eb', shape: 'arrowUp', text: 'BUY' });
+                    if (t.status === 'CLOSED' && have.has(t.t_out)) m.push({ time: t.t_out, position: 'aboveBar', color: t.R > 0 ? '#16a34a' : '#dc2626', shape: 'circle', text: (t.R > 0 ? '+' : '') + t.R + 'R' });
+                });
             }
-            if (d.liquidity?.pdl) {
-                const yl = yOf(d.liquidity.pdl);
-                parts.push(`<line x1="${padL}" y1="${yl}" x2="${W - padR}" y2="${yl}" stroke="#38bdf8" stroke-dasharray="4 3" stroke-width="1" />`);
-                parts.push(`<text x="${W - padR + 4}" y="${yl + 3}" fill="#38bdf8" font-size="9" font-family="monospace">PDL ${d.liquidity.pdl}</text>`);
-            }
-            // Candles
-            cs.forEach((c, idx) => {
-                const x = padL + idx * step + step / 2;
-                const up = c.c >= c.o;
-                const col = up ? '#10b981' : '#f43f5e';
-                const yTop = yOf(Math.max(c.o, c.c)), yBot = yOf(Math.min(c.o, c.c));
-                parts.push(`<line x1="${x}" y1="${yOf(c.h)}" x2="${x}" y2="${yOf(c.l)}" stroke="${col}" stroke-width="1.2" />`);
-                parts.push(`<rect x="${x - cw / 2}" y="${yTop}" width="${cw}" height="${Math.max(1.5, yBot - yTop)}" fill="${col}" />`);
-            });
-            // EMA20 overlay
-            if (d.ema20 && d.ema20.length === cs.length) {
-                const pts = d.ema20.map((v, idx) => `${(padL + idx * step + step / 2).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
-                parts.push(`<polyline fill="none" stroke="#a78bfa" stroke-width="1.5" points="${pts}" />`);
-            }
-            // Last price tag
-            const yLast = yOf(d.price);
-            parts.push(`<rect x="${W - padR + 2}" y="${yLast - 7}" width="52" height="14" rx="3" fill="#0ea5e9" />`);
-            parts.push(`<text x="${W - padR + 6}" y="${yLast + 3}" fill="#000" font-weight="bold" font-size="9" font-family="monospace">${d.price}</text>`);
+            m.sort((a, b) => a.time - b.time);
+            mlCandleSeries.setMarkers(m);
+        }
 
-            container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-full">${parts.join('')}</svg>`;
+        function drawMlOverlayCanvas() {
+            const cv = document.getElementById('mlOverlayCanvas');
+            const wrap = document.getElementById('mlLwcWrap');
+            const modal = document.getElementById('mlChartModal');
+            if (cv && wrap && modal && modal.style.display === 'flex' && mlModalChartData && mlLwcChart && mlCandleSeries) {
+                const dpr = window.devicePixelRatio || 1, W = wrap.clientWidth, Hh = wrap.clientHeight;
+                if (cv.width !== W * dpr || cv.height !== Hh * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; }
+                const x = cv.getContext('2d');
+                x.setTransform(dpr, 0, 0, dpr, 0, 0);
+                x.clearRect(0, 0, W, Hh);
+
+                const ch = (mlModalChartData.read || {}).chart || {}, pw = mlLwcChart.timeScale().width();
+                x.save(); x.beginPath(); x.rect(0, 0, pw, Hh - 26); x.clip();
+
+                const drawZone = (z, fill, stroke, lbl) => {
+                    let a = mlLwcChart.timeScale().timeToCoordinate(z.time);
+                    if (a == null) a = 0;
+                    const y1 = mlCandleSeries.priceToCoordinate(z.hi), y2 = mlCandleSeries.priceToCoordinate(z.lo);
+                    if (y1 == null || y2 == null) return;
+                    x.fillStyle = fill; x.fillRect(a, y1, pw - a, y2 - y1);
+                    x.strokeStyle = stroke; x.lineWidth = 0.8; x.strokeRect(a + 0.5, y1 + 0.5, pw - a, y2 - y1);
+                    x.fillStyle = stroke; x.font = '600 9.5px JetBrains Mono'; x.fillText(lbl, Math.max(4, a + 4), y1 - 3);
+                };
+
+                if (mlLayers.ob) (ch.obs || []).forEach(z => drawZone(z, z.dir > 0 ? 'rgba(47,158,95,0.14)' : 'rgba(214,69,93,0.14)', z.dir > 0 ? '#2f9e5f' : '#d6455d', `Order Block ${z.lo}-${z.hi}`));
+                if (mlLayers.fvg) (ch.fvgs || []).forEach(z => drawZone(z, 'rgba(124,92,230,0.14)', '#7c5ce6', `FVG ${z.lo}-${z.hi} · ${z.status}`));
+
+                // Draw Active Setup + Historical Swing Trade Risk/Reward Boxes
+                if (mlLayers.trades && mlModalTradesData && mlModalTradesData.sym === mlModalSym) {
+                    const ts = mlLwcChart.timeScale(), st = mlModalTradesData.state;
+                    if (st && st.state === 'FORMING') {
+                        [[st.trigger, '#2563eb', `BUY ABOVE ${st.trigger} · ${st.dist_pct}% away`], [st.stop, '#dc2626', `STOP ${st.stop}`], [st.target, '#16a34a', `TARGET ${st.target} (3R)`]].forEach(([p, col, lab]) => {
+                            const y = mlCandleSeries.priceToCoordinate(p); if (y == null) return;
+                            x.setLineDash([5, 4]); x.strokeStyle = col; x.lineWidth = 1.2; x.beginPath(); x.moveTo(pw * 0.52, y); x.lineTo(pw, y); x.stroke(); x.setLineDash([]);
+                            x.font = '700 9.5px JetBrains Mono'; const tw = x.measureText(lab).width + 10;
+                            x.fillStyle = col; x.fillRect(pw * 0.52, y - 14, tw, 13);
+                            x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(lab, pw * 0.52 + 5, y - 7);
+                        });
+                    }
+                    (mlModalTradesData.trades || []).forEach(t => {
+                        const a = ts.timeToCoordinate(t.t_in), b0 = t.status === 'CLOSED' ? ts.timeToCoordinate(t.t_out) : pw - 10;
+                        if (a == null || b0 == null) return;
+                        const b = a + Math.max(20, b0 - a);
+                        const yE = mlCandleSeries.priceToCoordinate(t.p_in), yS = mlCandleSeries.priceToCoordinate(t.stop), yT = t.target != null ? mlCandleSeries.priceToCoordinate(t.target) : null;
+                        if (yE == null || yS == null) return;
+                        if (yT != null) { x.fillStyle = 'rgba(34,160,90,0.16)'; x.fillRect(a, Math.min(yE, yT), b - a, Math.abs(yT - yE)); }
+                        x.fillStyle = 'rgba(220,63,84,0.16)'; x.fillRect(a, Math.min(yE, yS), b - a, Math.abs(yS - yE));
+                        const lab = `LONG ${t.R >= 0 ? '+' : ''}${t.R}R · ${t.pct >= 0 ? '+' : ''}${t.pct}%`;
+                        x.font = '700 9.5px JetBrains Mono'; const tw = x.measureText(lab).width + 10;
+                        const topY = Math.max(16, Math.min(yE, yS, yT ?? yE) - 4);
+                        x.fillStyle = t.R >= 0 ? '#16a34a' : '#dc2626';
+                        x.fillRect(Math.max(2, Math.min(a, pw - tw - 4)), topY - 13, tw, 13);
+                        x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(lab, Math.max(7, Math.min(a, pw - tw - 4) + 5), topY - 6);
+                    });
+                }
+                x.restore();
+            }
+            if (modal && modal.style.display === 'flex') requestAnimationFrame(drawMlOverlayCanvas);
+            else mlOvRunning = false;
+        }
+
+        function renderMlLevelsPanel() {
+            const el = document.getElementById('mlLevelsPanel');
+            if (!el || !mlModalChartData?.read) return;
+            const r = mlModalChartData.read, st = r.structure?.last, lq = r.liquidity || {};
+            const zFmt = zs => (zs && zs.length) ? zs.map(q => `<div>${q.dir > 0 ? 'Bull' : 'Bear'} ₹${q.lo}–${q.hi} <span style="color:#6b7385;">(${Math.abs(q.dist_pct)}% ${q.dist_pct < 0 ? 'below' : 'above'})</span></div>`).join('') : '<div style="color:#94a3b8;">None nearby</div>';
+            el.innerHTML = `<div style="font-weight:700;font-size:10px;color:#6b7385;letter-spacing:.5px;">STRUCTURE</div>
+                ${st ? `<div style="font-weight:700;color:${st.dir === 'bull' ? '#2f9e5f' : '#d6455d'};">${st.type} ${st.dir === 'bull' ? 'up' : 'down'} · ${st.hm} (₹${st.level})</div>` : '<div style="color:#94a3b8;">Consolidating</div>'}
+                <div style="font-weight:700;font-size:10px;color:#6b7385;margin-top:8px;">ORDER BLOCKS</div>${zFmt(r.order_blocks)}
+                <div style="font-weight:700;font-size:10px;color:#6b7385;margin-top:8px;">FAIR VALUE GAPS</div>${zFmt(r.fvgs)}
+                <div style="font-weight:700;font-size:10px;color:#6b7385;margin-top:8px;">LIQUIDITY &amp; ORDER FLOW</div>
+                <div>PDH ₹${lq.pdh} · PDL ₹${lq.pdl} ${lq.swept?.length ? '<b style="color:#c05621;">(' + lq.swept.join(',') + ' swept)</b>' : ''}</div>
+                <div>${r.buyers_pct != null ? `Buyers ${r.buyers_pct}%` : ''} ${r.vwap ? `• VWAP ₹${r.vwap}` : ''}</div>`;
+        }
+
+        function renderMlTodayTimeline() {
+            const el = document.getElementById('mlTodayStrip');
+            if (!el || !mlModalChartData?.read) return;
+            const evs = mlModalChartData.read.events || [];
+            el.innerHTML = `<b style="color:#141a26;">TODAY</b>` + (evs.length ? evs.map(s => `<span style="border-left:2px solid #cbd5e1;padding-left:8px;white-space:nowrap;">${s}</span>`).join('') : '<span style="color:#6b7385;">No structural events recorded yet.</span>');
+        }
+
+        async function loadMlChartTrades() {
+            const el = document.getElementById('mlTradePanel');
+            if (!mlModalSym || !el) return;
+            if (!mlLayers.trades) { mlModalTradesData = null; updateMlMarkers(); el.innerHTML = '<div style="color:#6b7385;">Swing Trades layer hidden (click Trades above to enable).</div>'; return; }
+            const strat = document.getElementById('mlModalStrat')?.value || 'vcp';
+            const exitMode = document.getElementById('mlModalExit')?.value || 'rr3_40';
+            try {
+                const res = await fetch(`/api/market-lab/swing-backtest?symbol=${encodeURIComponent(mlModalSym)}&strat=${encodeURIComponent(strat)}&exit_mode=${encodeURIComponent(exitMode)}&t=${Date.now()}`);
+                const d = await res.json();
+                if (d.status !== 'success') { el.innerHTML = `<div style="color:#d6455d;">${d.message || 'Backtest unavailable.'}</div>`; return; }
+                mlModalTradesData = d;
+                updateMlMarkers();
+                const st = d.state || {}, s = d.summary || {};
+                const mk = st.mkt_up ? '<span style="color:#2f9e5f;font-weight:700;">Market filter ON (Nifty > 200 DMA)</span>' : '<span style="color:#d6455d;font-weight:700;">Market filter OFF: cautious</span>';
+                let setupHtml = '';
+                if (st.state === 'FORMING') {
+                    setupHtml = `<div style="background:#fff;border:1px solid #93c5fd;border-radius:5px;padding:7px;margin-bottom:8px;">
+                        <b style="color:#2563eb;">SETUP READY · waiting for trigger</b><br>
+                        Buy above <b>₹${st.trigger}</b> (${st.dist_pct}% away)<br>
+                        Stop ₹${st.stop} · Target ₹${st.target}<br>${mk}
+                    </div>`;
+                } else if (st.state === 'OPEN') {
+                    setupHtml = `<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:5px;padding:7px;margin-bottom:8px;">
+                        <b style="color:#059669;">OPEN POSITION</b><br>Entry ₹${st.p_in} · SL ₹${st.stop} · Target ₹${st.target}
+                    </div>`;
+                } else {
+                    setupHtml = `<div style="background:#fff;border:1px solid #e2e8f0;border-radius:5px;padding:7px;margin-bottom:8px;">
+                        <b>No active VCP setup right now</b><br>${mk}
+                    </div>`;
+                }
+                const trList = (d.trades || []).slice(0, 6).map(t => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #e2e8f0;font-size:10.5px;">
+                    <span>${t.in_date} (₹${t.p_in})</span>
+                    <b style="color:${t.R >= 0 ? '#2f9e5f' : '#d6455d'};">${t.R >= 0 ? '+' : ''}${t.R}R (${t.pct >= 0 ? '+' : ''}${t.pct}%)</b>
+                </div>`).join('');
+                el.innerHTML = `<div style="font-weight:700;font-size:10px;color:#6b7385;margin-bottom:5px;">SWING SYSTEM (${strat.toUpperCase()} • 0.12% cost)</div>
+                    ${setupHtml}
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:5px;padding:6px;margin-bottom:8px;">
+                        <div><div style="font-size:9px;color:#6b7385;">Trades</div><b>${s.trades}</b></div>
+                        <div><div style="font-size:9px;color:#6b7385;">Win rate</div><b style="color:#2f9e5f;">${s.win_rate != null ? s.win_rate + '%' : '--'}</b></div>
+                        <div><div style="font-size:9px;color:#6b7385;">Net R</div><b style="color:${s.total_r >= 0 ? '#2f9e5f' : '#d6455d'};">${s.total_r >= 0 ? '+' : ''}${s.total_r}R</b></div>
+                    </div>${trList}`;
+            } catch (e) {
+                el.innerHTML = '<div style="color:#d6455d;">Error simulating swing trades.</div>';
+            }
+        }
+
+        async function loadMlChartResearch() {
+            const box = document.getElementById('mlModalResearch');
+            if (!box || !mlModalSym || mlModalSym === 'NIFTY' || mlModalSym === 'BANKNIFTY' || mlModalSym === 'SENSEX') {
+                if (box) box.innerHTML = '';
+                return;
+            }
+            try {
+                const res = await fetch(`/api/market-lab/research?symbol=${encodeURIComponent(mlModalSym)}&t=${Date.now()}`);
+                const d = await res.json();
+                if (d.status !== 'success') { box.innerHTML = ''; return; }
+                box.innerHTML = `<div style="border:1px solid #d9dee6;border-radius:8px;padding:12px;background:#f8fafc;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                        <b style="font:700 15px 'Barlow Condensed',sans-serif;">RESEARCH NOTE · ${d.company_name}</b>
+                        <span style="background:#141a26;color:#fff;padding:2px 8px;border-radius:4px;font-weight:700;">GRADE ${d.grade} (${d.total}/100)</span>
+                    </div>
+                    <div style="font-size:11.5px;color:#334155;line-height:1.45;margin-bottom:8px;">${(d.summary || []).join(' ')} ${d.wiki?.text || ''}</div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;font-size:10.5px;">
+                        <div style="background:#ecf8f0;padding:7px;border-radius:5px;"><b style="color:#17603a;">Strengths</b><ul style="margin:3px 0 0 14px;">${(d.swot?.Strengths || []).slice(0,2).map(x => `<li>${x}</li>`).join('')}</ul></div>
+                        <div style="background:#fdf0f1;padding:7px;border-radius:5px;"><b style="color:#9b1c2e;">Weaknesses</b><ul style="margin:3px 0 0 14px;">${(d.swot?.Weaknesses || []).slice(0,2).map(x => `<li>${x}</li>`).join('')}</ul></div>
+                    </div>
+                </div>`;
+            } catch (e) { box.innerHTML = ''; }
         }
 
         async function loadMlSectorMap() {
@@ -8880,7 +9387,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
 
         function drillMlSector(secName) {
             activeMlDrillSector = secName;
-            if (!mlSectorData) return;
+            if (!mlSectorData) { loadMlSectorMap(); return; }
             const sec = (mlSectorData.sectors || []).find(s => s.sector === secName);
             const titleEl = document.getElementById('mlSectorDrillTitle');
             const tblEl = document.getElementById('mlSectorDrillTable');
@@ -8898,7 +9405,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
                     <td class="py-2 px-2 font-mono ${st.ret_1m >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${st.ret_1m >= 0 ? '+' : ''}${st.ret_1m}%</td>
                     <td class="py-2 px-2 font-mono">${st.rsi}</td>
                     <td class="py-2 px-2 font-mono text-amber-300">${st.rvol}x</td>
-                    <td class="py-2 px-2"><button onclick="switchMlSubTab('research');loadMlResearchNote('${st.symbol}')" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold text-[10px]">📝 Note</button></td>
+                    <td class="py-2 px-2 flex gap-1"><button onclick="openMlChartModal('${st.symbol}','1d')" class="px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 font-bold text-[10px]">📈 Chart</button><button onclick="switchMlSubTab('research');loadMlResearchNote('${st.symbol}')" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold text-[10px]">📝 Note</button></td>
                 </tr>`).join('')}</tbody>
             </table>`;
         }
@@ -8922,12 +9429,12 @@ Strategy: Institutional Two-Way Systematic Execution`;
             if (!tbl) return;
             const rows = mlSwingData.radar || [];
             if (rows.length === 0) {
-                tbl.innerHTML = '<div class="p-4 text-slate-500">No F&O stocks currently matching this rule.</div>';
+                tbl.innerHTML = '<div class="p-4 text-slate-500">No F&amp;O stocks currently matching this rule.</div>';
                 return;
             }
             tbl.innerHTML = `<table class="w-full text-left border-collapse">
                 <thead><tr class="text-[10px] uppercase text-slate-400 border-b border-slate-800">
-                    <th class="py-2 px-2">State</th><th class="py-2 px-2">Symbol</th><th class="py-2 px-2">CMP</th><th class="py-2 px-2">Trigger</th><th class="py-2 px-2">Stop</th><th class="py-2 px-2">3R Target</th><th class="py-2 px-2">RS20 / RVOL</th><th class="py-2 px-2">Rules</th><th class="py-2 px-2">Backtest</th>
+                    <th class="py-2 px-2">State</th><th class="py-2 px-2">Symbol</th><th class="py-2 px-2">CMP</th><th class="py-2 px-2">Trigger</th><th class="py-2 px-2">Stop</th><th class="py-2 px-2">3R Target</th><th class="py-2 px-2">RS20 / RVOL</th><th class="py-2 px-2">Rules</th><th class="py-2 px-2">Actions</th>
                 </tr></thead>
                 <tbody>${rows.slice(0, 35).map(r => {
                     const badgeCls = r.state === 'TRIGGERED' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : (r.state === 'FORMING' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-slate-800 text-slate-400 border-slate-700');
@@ -8940,7 +9447,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
                         <td class="py-2 px-2 font-mono text-emerald-300">₹${r.target_3r}</td>
                         <td class="py-2 px-2 font-mono">${r.rs_20d >= 0 ? '+' : ''}${r.rs_20d}% / ${r.rvol}x</td>
                         <td class="py-2 px-2 text-[10px] text-violet-300 font-mono">${r.matched_strats.join(', ')}</td>
-                        <td class="py-2 px-2"><button onclick="document.getElementById('mlBtSymbol').value='${r.symbol}';runMlBacktest()" class="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] hover:bg-emerald-500/30">▶ 2Y Test</button></td>
+                        <td class="py-2 px-2 flex gap-1"><button onclick="openMlChartModal('${r.symbol}','1d')" class="px-2 py-1 rounded bg-violet-500/20 text-violet-300 font-bold text-[10px]">📈 Chart</button><button onclick="document.getElementById('mlBtSymbol').value='${r.symbol}';runMlBacktest()" class="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] hover:bg-emerald-500/30">▶ 2Y Test</button></td>
                     </tr>`;
                 }).join('')}</tbody>
             </table>`;
@@ -8975,7 +9482,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
                         <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">WIN RATE</div><div class="text-lg font-black text-emerald-400">${s.win_rate !== null ? s.win_rate + '%' : '--'}</div></div>
                         <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">AVG EXPECTANCY</div><div class="text-lg font-black text-cyan-300">${s.avg_r !== null ? (s.avg_r >= 0 ? '+' : '') + s.avg_r + 'R' : '--'}</div></div>
                         <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">CUMULATIVE R</div><div class="text-lg font-black ${s.total_r >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${s.total_r >= 0 ? '+' : ''}${s.total_r}R</div></div>
-                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">NET RETURN (AFTER 0.12%)</div><div class="text-lg font-black text-amber-300">${s.total_pct >= 0 ? '+' : ''}${s.total_pct}%</div></div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">NET RETURN (0.12% COST)</div><div class="text-lg font-black text-amber-300">${s.total_pct >= 0 ? '+' : ''}${s.total_pct}%</div></div>
                     </div>
                     <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
                         <thead><tr class="text-[10px] text-slate-400 uppercase border-b border-slate-800"><th class="py-1.5 px-2">Entry</th><th class="py-1.5 px-2">Price</th><th class="py-1.5 px-2">Stop</th><th class="py-1.5 px-2">Target</th><th class="py-1.5 px-2">Exit</th><th class="py-1.5 px-2">R / Net %</th><th class="py-1.5 px-2">Hold</th></tr></thead>
@@ -9038,7 +9545,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
                         </div>
                         <div>
                             <div class="text-[10px] font-black uppercase text-slate-400 mb-2">Sector Peers (Click to Switch Research Note)</div>
-                            <div class="flex flex-wrap gap-2">${peersHtml || '<span class="text-slate-500">No F&O peers listed</span>'}</div>
+                            <div class="flex flex-wrap gap-2">${peersHtml || '<span class="text-slate-500">No F&amp;O peers listed</span>'}</div>
                         </div>
                     </div>`;
                 }
