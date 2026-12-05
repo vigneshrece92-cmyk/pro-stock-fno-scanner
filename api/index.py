@@ -20,6 +20,14 @@ try:
         get_nifty_historical_metrics, get_active_nifty_expiry, resolve_stock_option_contract,
         ensure_active_nifty_options, ALL_FNO_TOKENS, STOCK_OPT_MAP
     )
+    from api.market_lab import (
+        build_smart_money_payload as ml_smart_money,
+        analyze_smc_chart as ml_smc_chart,
+        build_sector_map_payload as ml_sector_map,
+        build_swing_lab_payload as ml_swing_lab,
+        run_symbol_swing_backtest as ml_swing_backtest,
+        build_research_note_payload as ml_research_note,
+    )
 except Exception:
     from order_flow import build_order_flow_payload
     from market_data import (
@@ -27,6 +35,14 @@ except Exception:
         get_live_stock_quote, get_nifty_option_quote, get_batch_stock_quotes,
         get_nifty_historical_metrics, get_active_nifty_expiry, resolve_stock_option_contract,
         ensure_active_nifty_options, ALL_FNO_TOKENS, STOCK_OPT_MAP
+    )
+    from market_lab import (
+        build_smart_money_payload as ml_smart_money,
+        analyze_smc_chart as ml_smc_chart,
+        build_sector_map_payload as ml_sector_map,
+        build_swing_lab_payload as ml_swing_lab,
+        run_symbol_swing_backtest as ml_swing_backtest,
+        build_research_note_payload as ml_research_note,
     )
 
 app = FastAPI(title="Vickyvaio Breakouts")
@@ -1074,6 +1090,9 @@ HTML_PAGE = """<!DOCTYPE html>
             </button>
             <button onclick="switchMainTab('pro_suite')" id="tabBtn_pro_suite" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-amber-300 hover:text-white hover:bg-slate-800/80 border border-amber-500/20 whitespace-nowrap active:scale-95">
                 <i data-lucide="cpu" class="w-4 h-4 text-amber-400"></i> 🏛️ Pro Multi-Scanners
+            </button>
+            <button onclick="switchMainTab('market_lab')" id="tabBtn_market_lab" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-violet-300 hover:text-white hover:bg-slate-800/80 border border-violet-500/30 whitespace-nowrap active:scale-95">
+                <i data-lucide="flask-conical" class="w-4 h-4 text-violet-400"></i> 🧪 Market Lab
             </button>
             <button onclick="switchMainTab('risk_desk')" id="tabBtn_risk_desk" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/20 whitespace-nowrap active:scale-95">
                 <i data-lucide="calculator" class="w-4 h-4 text-cyan-400"></i> 📐 Risk Desk & Trade Log
@@ -3332,6 +3351,207 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
 
         </div><!-- END view_pro_suite -->
+
+        <!-- TAB: 🧪 MARKET LAB (heysanjeevv/market-lab Integration) -->
+        <div id="view_market_lab" class="tab-view hidden space-y-6">
+
+            <!-- Header Banner & Quick Controls -->
+            <div class="glass-card rounded-2xl p-6 border border-violet-500/30 bg-gradient-to-r from-slate-950 via-slate-900 to-violet-950/30 shadow-2xl">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 mb-2 flex-wrap">
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-violet-500/20 text-violet-300 border border-violet-500/40">NSE MARKET LAB • INTEGRATED</span>
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" id="mlSourceBadge">Smart Money + SMC + Sector Map + Swing Lab</span>
+                        </div>
+                        <h2 class="text-2xl font-black text-white">🧪 NSE Market Lab — Smart Money, SMC &amp; Swing Research</h2>
+                        <p class="text-xs text-slate-400 mt-1">Open-to-LTP waterfall, Smart Money Structure (BOS, CHoCH, Order Blocks, FVG, Liquidity Sweeps), Sector Alpha Map (1D/1W/1M), 2Y Strategy Backtester &amp; SWOT Research Notes. Educational analytics.</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div class="relative">
+                            <input type="text" id="mlSymbolInput" value="HAL" placeholder="Symbol (e.g. HAL, NIFTY)" onkeydown="if(event.key==='Enter') jumpMarketLabSymbol(this.value)" class="w-40 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white uppercase focus:outline-none focus:border-violet-400">
+                        </div>
+                        <button onclick="jumpMarketLabSymbol(document.getElementById('mlSymbolInput').value)" class="px-3.5 py-2 bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs rounded-xl transition-all active:scale-95">Analyze Stock</button>
+                        <button onclick="loadMarketLab(true)" id="mlRefreshBtn" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 active:scale-95">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="mlRefreshIcon"></i> Refresh Lab
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Market Lab 4-Pillar Sub-Navigation -->
+                <div class="flex items-center gap-2 overflow-x-auto pt-4 mt-4 border-t border-slate-800/80">
+                    <button onclick="switchMlSubTab('smart')" id="mlSubBtn_smart" class="ml-sub-btn px-4 py-2 rounded-xl text-xs font-black bg-violet-500 text-white shadow-lg shadow-violet-500/20 whitespace-nowrap">⚡ Smart Money &amp; SMC</button>
+                    <button onclick="switchMlSubTab('sector')" id="mlSubBtn_sector" class="ml-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 whitespace-nowrap">🗺️ Sector Alpha Map</button>
+                    <button onclick="switchMlSubTab('swing')" id="mlSubBtn_swing" class="ml-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 whitespace-nowrap">🎯 Swing Lab &amp; Backtest</button>
+                    <button onclick="switchMlSubTab('research')" id="mlSubBtn_research" class="ml-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 whitespace-nowrap">📝 Research Note &amp; SWOT</button>
+                </div>
+            </div>
+
+            <!-- SUB-VIEW 1: SMART MONEY & SMC -->
+            <div id="mlPane_smart" class="ml-pane space-y-6">
+                <!-- Granular Sector Chips & Breadth -->
+                <div class="glass-card rounded-2xl p-4 border border-slate-800 space-y-3">
+                    <div class="flex justify-between items-center flex-wrap gap-2">
+                        <div class="text-xs font-black uppercase tracking-wider text-violet-300">📊 Move-Since-Open Sector Pulse (Click chip to filter tape)</div>
+                        <div class="text-xs font-mono text-slate-400" id="mlBreadthMeta">Adv: -- | Dec: --</div>
+                    </div>
+                    <div id="mlSectorChips" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <!-- Interactive SMC Structure Panel (On-Demand BOS/CHoCH/OB/FVG/Sweeps) -->
+                <div class="glass-card rounded-2xl p-5 border border-cyan-500/30 bg-slate-950/70 space-y-4">
+                    <div class="flex justify-between items-center flex-wrap gap-3">
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-black uppercase tracking-wider text-cyan-300">🧠 Smart Money Concepts (SMC) Engine</span>
+                                <span id="mlSmcBiasBadge" class="px-2 py-0.5 rounded text-[10px] font-black bg-slate-800 text-slate-300">LOADING</span>
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-0.5" id="mlSmcMeta">Fractal Swings • BOS / CHoCH • Unbroken Order Blocks • Fair Value Gaps • PDH/PDL Sweeps</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button onclick="loadMlSmcChart('NIFTY', currentMlTf)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-sky-300 border border-slate-700">NIFTY</button>
+                            <button onclick="loadMlSmcChart('BANKNIFTY', currentMlTf)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-sky-300 border border-slate-700">BANKNIFTY</button>
+                            <select id="mlSmcTfSelect" onchange="loadMlSmcChart(currentMlSmcSym, this.value)" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                                <option value="15m" selected>15m Intraday</option>
+                                <option value="5m">5m Scalp</option>
+                                <option value="1h">1H Swing</option>
+                                <option value="1d">1D Daily</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        <div class="lg:col-span-7 bg-slate-900/70 rounded-xl border border-slate-800 p-3">
+                            <div id="mlSmcChartBox" class="w-full h-64 flex items-center justify-center text-xs text-slate-500">Loading SMC price action...</div>
+                        </div>
+                        <div class="lg:col-span-5 space-y-2.5 text-xs" id="mlSmcLevelsBox">
+                            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-400">Loading Order Blocks, FVGs &amp; Liquidity Sweeps...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Waterfall: Strongest vs Weakest Since Open -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="glass-card rounded-2xl p-5 border border-emerald-500/25 space-y-3">
+                        <h3 class="text-sm font-black text-emerald-400">🚀 Waterfall Leaders (Strongest Move Since Open)</h3>
+                        <div id="mlWaterfallBull" class="space-y-1.5 text-xs"></div>
+                    </div>
+                    <div class="glass-card rounded-2xl p-5 border border-rose-500/25 space-y-3">
+                        <h3 class="text-sm font-black text-rose-400">🩸 Waterfall Laggards (Weakest Move Since Open)</h3>
+                        <div id="mlWaterfallBear" class="space-y-1.5 text-xs"></div>
+                    </div>
+                </div>
+
+                <!-- Live Tape Grid -->
+                <div class="glass-card rounded-2xl p-5 border border-slate-800 space-y-3">
+                    <div class="flex justify-between items-center flex-wrap gap-2">
+                        <h3 class="text-sm font-black text-white">🧱 218 F&amp;O Smart Money Tape <span id="mlTapeFilterLabel" class="text-xs text-violet-300 font-mono ml-2">ALL SECTORS</span></h3>
+                        <button onclick="filterMlSector('ALL')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">Reset Sector Filter</button>
+                    </div>
+                    <div id="mlTilesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5"></div>
+                </div>
+            </div>
+
+            <!-- SUB-VIEW 2: SECTOR ALPHA MAP -->
+            <div id="mlPane_sector" class="ml-pane hidden space-y-6">
+                <div class="glass-card rounded-2xl p-5 border border-slate-800 space-y-4">
+                    <div class="flex justify-between items-center flex-wrap gap-3">
+                        <div>
+                            <h3 class="text-base font-black text-white">🗺️ Sector Alpha vs Nifty 50</h3>
+                            <p class="text-xs text-slate-400">Outperformance (+) or underperformance (-) against Nifty across 1D, 1W, and 1M. Click any sector to inspect constituent stocks.</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                            <button onclick="setMlSectorHorizon('1d')" id="mlSecH_1d" class="ml-sech-btn px-3 py-1 rounded-lg text-xs font-bold text-slate-300">1D</button>
+                            <button onclick="setMlSectorHorizon('1w')" id="mlSecH_1w" class="ml-sech-btn px-3 py-1 rounded-lg text-xs font-black bg-violet-500 text-white">1W Alpha</button>
+                            <button onclick="setMlSectorHorizon('1m')" id="mlSecH_1m" class="ml-sech-btn px-3 py-1 rounded-lg text-xs font-bold text-slate-300">1M</button>
+                        </div>
+                    </div>
+                    <div id="mlSectorCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+                </div>
+
+                <!-- Sector Drilldown Table -->
+                <div class="glass-card rounded-2xl border border-slate-800 overflow-hidden">
+                    <div class="p-4 border-b border-slate-800 flex justify-between items-center">
+                        <h4 class="text-sm font-black text-violet-300" id="mlSectorDrillTitle">Select a sector above to inspect constituents</h4>
+                    </div>
+                    <div id="mlSectorDrillTable" class="overflow-x-auto p-4 text-xs text-slate-400">Click any sector tile above to view sorted constituents.</div>
+                </div>
+            </div>
+
+            <!-- SUB-VIEW 3: SWING LAB & BACKTESTER -->
+            <div id="mlPane_swing" class="ml-pane hidden space-y-6">
+                <!-- Strategy Filter + Stats -->
+                <div class="glass-card rounded-2xl p-5 border border-amber-500/25 space-y-4">
+                    <div class="flex justify-between items-center flex-wrap gap-3">
+                        <div>
+                            <h3 class="text-base font-black text-white">🎯 Institutional Swing Radar (218 F&amp;O Universe)</h3>
+                            <p class="text-xs text-slate-400">Triggered &amp; Forming VCP, 20D/55D Breakout, NR7, Inside Bar &amp; 20 EMA Pullback rules with computed 3R targets &amp; stops.</p>
+                        </div>
+                        <select id="mlSwingStratSelect" onchange="loadMlSwingLab(this.value)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                            <option value="ALL">All 10 Core Swing Rules</option>
+                            <option value="vcp">VCP Tightening Break</option>
+                            <option value="breakout20">20D Donchian Breakout</option>
+                            <option value="breakout55">55D Turtle Breakout</option>
+                            <option value="nr7">NR7 Volatility Coil</option>
+                            <option value="inside">Inside Bar Expansion</option>
+                            <option value="pullback20">20 EMA Dip Sniper</option>
+                            <option value="golden">Golden EMA Stage-2</option>
+                            <option value="rs_leader">Relative Strength Alpha</option>
+                            <option value="pocket">Pocket Pivot Volume</option>
+                            <option value="rsi_snap">RSI Oversold Mean-Revert</option>
+                        </select>
+                    </div>
+                    <div id="mlSwingRadarTable" class="overflow-x-auto text-xs text-slate-400">Loading Swing Radar...</div>
+                </div>
+
+                <!-- On-Demand 2Y Backtest Lab -->
+                <div class="glass-card rounded-2xl p-5 border border-emerald-500/30 space-y-4">
+                    <div class="flex justify-between items-center flex-wrap gap-3">
+                        <div>
+                            <h3 class="text-base font-black text-emerald-300">📊 On-Demand 2-Year Strategy Backtester</h3>
+                            <p class="text-xs text-slate-400">Tests next-day open entry with realistic 0.12% NSE brokerage &amp; slippage cost across 2 years of daily OHLCV.</p>
+                        </div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <input type="text" id="mlBtSymbol" value="HAL" class="w-28 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white uppercase">
+                            <select id="mlBtStrat" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                                <option value="vcp">VCP Tightening Break</option>
+                                <option value="breakout20">20D Breakout</option>
+                                <option value="breakout55">55D Breakout</option>
+                                <option value="pullback20">20 EMA Pullback</option>
+                                <option value="nr7">NR7 Coil</option>
+                                <option value="inside">Inside Bar</option>
+                                <option value="pocket">Pocket Pivot</option>
+                                <option value="golden">Golden Cross</option>
+                            </select>
+                            <select id="mlBtExit" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                                <option value="rr3_40">3R Target / 40 Days</option>
+                                <option value="rr2_20">2R Target / 20 Days</option>
+                                <option value="trail3">3-ATR Trailing Stop</option>
+                                <option value="ema20">Close Below 20 EMA</option>
+                            </select>
+                            <button onclick="runMlBacktest()" class="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs active:scale-95">Run 2Y Backtest</button>
+                        </div>
+                    </div>
+                    <div id="mlBtOutput" class="text-xs text-slate-400">Click "Run 2Y Backtest" or select any stock from the Swing Radar above to simulate historical trades.</div>
+                </div>
+            </div>
+
+            <!-- SUB-VIEW 4: RESEARCH NOTE & SWOT -->
+            <div id="mlPane_research" class="ml-pane hidden space-y-6">
+                <div class="glass-card rounded-2xl p-6 border border-sky-500/30 space-y-5">
+                    <div class="flex justify-between items-center flex-wrap gap-3 border-b border-slate-800 pb-4">
+                        <div>
+                            <h3 class="text-lg font-black text-white">📝 Institutional Company Research Note &amp; SWOT</h3>
+                            <p class="text-xs text-slate-400">Business summary, macro sensitivity, peer comparison &amp; automated 4-pillar quant SWOT.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="mlResSymbol" value="HAL" onkeydown="if(event.key==='Enter') loadMlResearchNote(this.value)" class="w-32 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white uppercase">
+                            <button onclick="loadMlResearchNote(document.getElementById('mlResSymbol').value)" class="px-4 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black font-black text-xs active:scale-95">Generate Note</button>
+                        </div>
+                    </div>
+                    <div id="mlResearchBody" class="text-xs text-slate-300">Loading company research note...</div>
+                </div>
+            </div>
+
+        </div><!-- END view_market_lab -->
 
         <!-- TAB 9: 📐 INSTITUTIONAL POSITION SIZER & LIVE TRADE TRACKER -->
         <div id="view_risk_desk" class="tab-view hidden space-y-6">
@@ -6103,6 +6323,8 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 }
             } else if (tabId === 'macro_war') {
                 loadMacroWarView();
+            } else if (tabId === 'market_lab') {
+                loadMarketLab();
             }
 
             if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -8360,6 +8582,470 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 if (body) body.innerHTML = '<div class="p-6 text-rose-400">Failed to fetch stock X-Ray data.</div>';
             }
         }
+
+        // =========================================================================
+        // 🧪 NSE MARKET LAB CONTROLLER (heysanjeevv/market-lab Integration)
+        // =========================================================================
+        let mlSmartData = null;
+        let mlSectorData = null;
+        let mlSwingData = null;
+        let currentMlSub = 'smart';
+        let currentMlSmcSym = 'NIFTY';
+        let currentMlTf = '15m';
+        let currentMlSecFilter = 'ALL';
+        let currentMlSecHorizon = '1w';
+        let activeMlDrillSector = null;
+
+        function switchMlSubTab(subId) {
+            currentMlSub = subId;
+            document.querySelectorAll('.ml-pane').forEach(el => el.classList.add('hidden'));
+            const pane = document.getElementById('mlPane_' + subId);
+            if (pane) pane.classList.remove('hidden');
+
+            document.querySelectorAll('.ml-sub-btn').forEach(btn => {
+                btn.className = 'ml-sub-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 whitespace-nowrap';
+            });
+            const active = document.getElementById('mlSubBtn_' + subId);
+            if (active) active.className = 'ml-sub-btn px-4 py-2 rounded-xl text-xs font-black bg-violet-500 text-white shadow-lg shadow-violet-500/20 whitespace-nowrap';
+
+            if (subId === 'smart' && !mlSmartData) loadMarketLab(false);
+            if (subId === 'sector' && !mlSectorData) loadMlSectorMap();
+            if (subId === 'swing' && !mlSwingData) loadMlSwingLab('ALL');
+            if (subId === 'research') loadMlResearchNote(document.getElementById('mlResSymbol')?.value || 'HAL');
+        }
+
+        function jumpMarketLabSymbol(sym) {
+            const clean = (sym || 'HAL').toUpperCase().trim();
+            if (!clean) return;
+            if (document.getElementById('mlSymbolInput')) document.getElementById('mlSymbolInput').value = clean;
+            if (document.getElementById('mlBtSymbol')) document.getElementById('mlBtSymbol').value = clean;
+            if (document.getElementById('mlResSymbol')) document.getElementById('mlResSymbol').value = clean;
+            loadMlSmcChart(clean, currentMlTf);
+            if (currentMlSub === 'research') loadMlResearchNote(clean);
+            if (currentMlSub === 'swing') runMlBacktest();
+            showToast('🧪 Loaded Market Lab view for ' + clean);
+        }
+
+        async function loadMarketLab(force = false) {
+            const icon = document.getElementById('mlRefreshIcon');
+            if (icon) icon.classList.add('animate-spin');
+            try {
+                const res = await fetch('/api/market-lab/smart-money?t=' + Date.now());
+                const json = await res.json();
+                if (json.status === 'success' && json.data) {
+                    mlSmartData = json.data;
+                    renderMlSmartMoney();
+                    loadMlSmcChart(currentMlSmcSym, currentMlTf);
+                    if (currentMlSub === 'sector' || force) loadMlSectorMap();
+                    if (currentMlSub === 'swing' || force) loadMlSwingLab(document.getElementById('mlSwingStratSelect')?.value || 'ALL');
+                }
+            } catch (e) {
+                console.log('Error loading Market Lab:', e);
+            } finally {
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        function filterMlSector(sec) {
+            currentMlSecFilter = sec;
+            renderMlSmartMoney();
+        }
+
+        function renderMlSmartMoney() {
+            if (!mlSmartData) return;
+            const d = mlSmartData;
+            const bEl = document.getElementById('mlBreadthMeta');
+            if (bEl && d.breadth) {
+                bEl.innerText = `Adv: ${d.breadth.advances} • Dec: ${d.breadth.declines} • Nifty ${d.nifty?.price || '--'} (${d.nifty?.pct_change >= 0 ? '+' : ''}${d.nifty?.pct_change || 0}%) • ${d.timestamp}`;
+            }
+            const srcBadge = document.getElementById('mlSourceBadge');
+            if (srcBadge) srcBadge.innerText = d.feed_source || 'Market Lab Live';
+
+            const chipsBox = document.getElementById('mlSectorChips');
+            if (chipsBox) {
+                chipsBox.innerHTML = (d.sector_chips || []).map(c => {
+                    const pos = c.avg_open_move >= 0;
+                    const activeCls = (currentMlSecFilter === c.sector) ? 'ring-2 ring-violet-400' : '';
+                    return `<button onclick="filterMlSector('${c.sector}')" class="px-2.5 py-1.5 rounded-xl border ${pos ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-300'} text-[11px] font-bold hover:brightness-125 transition-all ${activeCls}">
+                        ${c.sector} <span class="font-mono">${pos ? '+' : ''}${c.avg_open_move}%</span> <span class="text-slate-400 text-[10px]">(${c.up_count}/${c.count})</span>
+                    </button>`;
+                }).join('');
+            }
+
+            const rowHtml = (x, isBull) => {
+                const mv = x.open_move_pct;
+                const barW = Math.min(100, Math.max(8, Math.abs(mv) * 18));
+                return `<div onclick="jumpMarketLabSymbol('${x.symbol}')" class="cursor-pointer p-2 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800/80 flex items-center justify-between gap-2 transition-all">
+                    <div class="flex items-center gap-2 min-w-[115px]">
+                        <span class="font-black text-white">${x.symbol}</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">${x.sm_sector}</span>
+                    </div>
+                    <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden max-w-[140px]">
+                        <div class="h-full ${isBull ? 'bg-emerald-400' : 'bg-rose-400'}" style="width:${barW}%"></div>
+                    </div>
+                    <div class="text-right font-mono">
+                        <span class="font-black ${isBull ? 'text-emerald-400' : 'text-rose-400'}">${mv >= 0 ? '+' : ''}${mv}%</span>
+                        <span class="text-slate-400 ml-1.5">₹${x.cmp}</span>
+                    </div>
+                </div>`;
+            };
+
+            const bullEl = document.getElementById('mlWaterfallBull');
+            if (bullEl) bullEl.innerHTML = (d.waterfall_bull || []).slice(0, 10).map(x => rowHtml(x, true)).join('');
+            const bearEl = document.getElementById('mlWaterfallBear');
+            if (bearEl) bearEl.innerHTML = (d.waterfall_bear || []).slice(0, 10).map(x => rowHtml(x, false)).join('');
+
+            const lbl = document.getElementById('mlTapeFilterLabel');
+            if (lbl) lbl.innerText = currentMlSecFilter === 'ALL' ? 'ALL 218 F&O (Top Movers Since Open)' : currentMlSecFilter;
+
+            const filtered = (d.tiles || []).filter(t => currentMlSecFilter === 'ALL' || t.sm_sector === currentMlSecFilter).slice(0, 48);
+            const grid = document.getElementById('mlTilesGrid');
+            if (grid) {
+                grid.innerHTML = filtered.map(t => {
+                    const pos = t.open_move_pct >= 0;
+                    return `<div onclick="jumpMarketLabSymbol('${t.symbol}')" class="cursor-pointer p-2.5 rounded-xl border ${pos ? 'bg-emerald-950/20 border-emerald-500/25 hover:border-emerald-400' : 'bg-rose-950/20 border-rose-500/25 hover:border-rose-400'} transition-all">
+                        <div class="flex justify-between items-center">
+                            <span class="font-black text-xs text-white truncate">${t.symbol}</span>
+                            <span class="text-[10px] font-mono font-black ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${t.open_move_pct}%</span>
+                        </div>
+                        <div class="flex justify-between items-center text-[10px] text-slate-400 font-mono mt-1">
+                            <span>₹${t.cmp}</span>
+                            <span>Day ${t.chg_pct >= 0 ? '+' : ''}${t.chg_pct}%</span>
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+        }
+
+        async function loadMlSmcChart(sym = 'NIFTY', tf = '15m') {
+            currentMlSmcSym = sym || 'NIFTY';
+            currentMlTf = tf || '15m';
+            const box = document.getElementById('mlSmcChartBox');
+            const lvlBox = document.getElementById('mlSmcLevelsBox');
+            if (box) box.innerHTML = `<div class="text-xs text-slate-400 animate-pulse">Scanning SMC structure on ${currentMlSmcSym} (${currentMlTf})...</div>`;
+            try {
+                const res = await fetch(`/api/market-lab/smc?symbol=${encodeURIComponent(currentMlSmcSym)}&tf=${encodeURIComponent(currentMlTf)}&t=${Date.now()}`);
+                const d = await res.json();
+                if (d.status !== 'success' || !d.candles || d.candles.length === 0) {
+                    if (box) box.innerHTML = `<div class="text-xs text-rose-400">${d.message || 'Unable to load candles.'}</div>`;
+                    return;
+                }
+                const biasBadge = document.getElementById('mlSmcBiasBadge');
+                if (biasBadge) {
+                    const isBull = (d.bias || '').includes('BULL');
+                    biasBadge.className = `px-2 py-0.5 rounded text-[10px] font-black ${isBull ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'}`;
+                    biasBadge.innerText = `${d.symbol} • ${d.tf} • ₹${d.price} • ${d.bias}`;
+                }
+                const metaEl = document.getElementById('mlSmcMeta');
+                if (metaEl && d.liquidity) {
+                    metaEl.innerText = `PDH: ₹${d.liquidity.pdh} • PDL: ₹${d.liquidity.pdl} • PDC: ₹${d.liquidity.pdc}${d.vwap ? ' • VWAP: ₹' + d.vwap : ''}`;
+                }
+                renderMlSmcSvg(d, box);
+
+                const obHtml = (d.order_blocks || []).map(o => `<div class="flex justify-between p-2 rounded-lg bg-slate-900 border border-slate-800">
+                    <span class="font-bold ${o.dir.includes('BULL') ? 'text-emerald-400' : 'text-rose-400'}">${o.dir} (${o.from_event})</span>
+                    <span class="font-mono text-white">₹${o.lo} – ₹${o.hi} <span class="text-slate-400">(${o.dist_pct >= 0 ? '+' : ''}${o.dist_pct}%)</span></span>
+                </div>`).join('') || '<div class="text-slate-500">No active unbroken Order Blocks nearby.</div>';
+
+                const fvgHtml = (d.fvgs || []).map(g => `<div class="flex justify-between p-2 rounded-lg bg-slate-900 border border-slate-800">
+                    <span class="font-bold ${g.dir.includes('BULL') ? 'text-cyan-300' : 'text-amber-300'}">${g.dir} (${g.status})</span>
+                    <span class="font-mono text-white">₹${g.lo} – ₹${g.hi}</span>
+                </div>`).join('') || '<div class="text-slate-500">No open Fair Value Gaps.</div>';
+
+                const evHtml = (d.structure?.recent_events || []).slice(0, 4).map(e => `<span class="px-2 py-0.5 rounded text-[10px] font-mono ${e.dir === 'bull' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${e.type} ₹${e.level} (${e.time_str})</span>`).join(' ');
+                const sweepHtml = (d.liquidity?.sweeps || []).map(s => `<div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 font-bold">💧 ${s}</div>`).join('');
+
+                if (lvlBox) {
+                    lvlBox.innerHTML = `${sweepHtml}
+                        <div><div class="text-[10px] font-black text-slate-400 uppercase mb-1">Active Order Blocks</div><div class="space-y-1">${obHtml}</div></div>
+                        <div><div class="text-[10px] font-black text-slate-400 uppercase mb-1">Fair Value Gaps (FVG)</div><div class="space-y-1">${fvgHtml}</div></div>
+                        <div><div class="text-[10px] font-black text-slate-400 uppercase mb-1">Recent Structure Breaks</div><div class="flex flex-wrap gap-1">${evHtml || '<span class="text-slate-500">None</span>'}</div></div>`;
+                }
+            } catch (e) {
+                if (box) box.innerHTML = '<div class="text-xs text-rose-400">SMC engine error loading chart.</div>';
+            }
+        }
+
+        function renderMlSmcSvg(d, container) {
+            if (!container) return;
+            const cs = d.candles || [];
+            if (cs.length < 5) return;
+            const W = 680, H = 240, padL = 10, padR = 56, padT = 14, padB = 18;
+            let lo = Math.min(...cs.map(c => c.l));
+            let hi = Math.max(...cs.map(c => c.h));
+            if (d.liquidity) {
+                lo = Math.min(lo, d.liquidity.pdl || lo);
+                hi = Math.max(hi, d.liquidity.pdh || hi);
+            }
+            const span = Math.max(hi - lo, 0.01);
+            const yOf = p => padT + ((hi - p) / span) * (H - padT - padB);
+            const step = (W - padL - padR) / cs.length;
+            const cw = Math.max(2, step * 0.65);
+
+            let parts = [];
+            // Order Block bands
+            (d.order_blocks || []).slice(0, 2).forEach(ob => {
+                const y1 = yOf(ob.hi), y2 = yOf(ob.lo);
+                const col = ob.dir.includes('BULL') ? 'rgba(16,185,129,0.16)' : 'rgba(244,63,94,0.16)';
+                parts.push(`<rect x="${padL}" y="${Math.min(y1,y2)}" width="${W - padL - padR}" height="${Math.max(2, Math.abs(y2 - y1))}" fill="${col}" />`);
+            });
+            // PDH / PDL dashed lines
+            if (d.liquidity?.pdh) {
+                const yp = yOf(d.liquidity.pdh);
+                parts.push(`<line x1="${padL}" y1="${yp}" x2="${W - padR}" y2="${yp}" stroke="#fbbf24" stroke-dasharray="4 3" stroke-width="1" />`);
+                parts.push(`<text x="${W - padR + 4}" y="${yp + 3}" fill="#fbbf24" font-size="9" font-family="monospace">PDH ${d.liquidity.pdh}</text>`);
+            }
+            if (d.liquidity?.pdl) {
+                const yl = yOf(d.liquidity.pdl);
+                parts.push(`<line x1="${padL}" y1="${yl}" x2="${W - padR}" y2="${yl}" stroke="#38bdf8" stroke-dasharray="4 3" stroke-width="1" />`);
+                parts.push(`<text x="${W - padR + 4}" y="${yl + 3}" fill="#38bdf8" font-size="9" font-family="monospace">PDL ${d.liquidity.pdl}</text>`);
+            }
+            // Candles
+            cs.forEach((c, idx) => {
+                const x = padL + idx * step + step / 2;
+                const up = c.c >= c.o;
+                const col = up ? '#10b981' : '#f43f5e';
+                const yTop = yOf(Math.max(c.o, c.c)), yBot = yOf(Math.min(c.o, c.c));
+                parts.push(`<line x1="${x}" y1="${yOf(c.h)}" x2="${x}" y2="${yOf(c.l)}" stroke="${col}" stroke-width="1.2" />`);
+                parts.push(`<rect x="${x - cw / 2}" y="${yTop}" width="${cw}" height="${Math.max(1.5, yBot - yTop)}" fill="${col}" />`);
+            });
+            // EMA20 overlay
+            if (d.ema20 && d.ema20.length === cs.length) {
+                const pts = d.ema20.map((v, idx) => `${(padL + idx * step + step / 2).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+                parts.push(`<polyline fill="none" stroke="#a78bfa" stroke-width="1.5" points="${pts}" />`);
+            }
+            // Last price tag
+            const yLast = yOf(d.price);
+            parts.push(`<rect x="${W - padR + 2}" y="${yLast - 7}" width="52" height="14" rx="3" fill="#0ea5e9" />`);
+            parts.push(`<text x="${W - padR + 6}" y="${yLast + 3}" fill="#000" font-weight="bold" font-size="9" font-family="monospace">${d.price}</text>`);
+
+            container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-full">${parts.join('')}</svg>`;
+        }
+
+        async function loadMlSectorMap() {
+            try {
+                const res = await fetch('/api/market-lab/sector-map?t=' + Date.now());
+                const json = await res.json();
+                if (json.status === 'success' && json.data) {
+                    mlSectorData = json.data;
+                    renderMlSectorMap();
+                }
+            } catch (e) {
+                console.log('Sector map error:', e);
+            }
+        }
+
+        function setMlSectorHorizon(h) {
+            currentMlSecHorizon = h;
+            document.querySelectorAll('.ml-sech-btn').forEach(b => {
+                b.className = 'ml-sech-btn px-3 py-1 rounded-lg text-xs font-bold text-slate-300';
+            });
+            const el = document.getElementById('mlSecH_' + h);
+            if (el) el.className = 'ml-sech-btn px-3 py-1 rounded-lg text-xs font-black bg-violet-500 text-white';
+            renderMlSectorMap();
+        }
+
+        function renderMlSectorMap() {
+            if (!mlSectorData) return;
+            const secs = [...(mlSectorData.sectors || [])];
+            const alphaKey = currentMlSecHorizon === '1d' ? 'alpha_1d' : (currentMlSecHorizon === '1m' ? 'alpha_1m' : 'alpha_1w');
+            const retKey = currentMlSecHorizon === '1d' ? 'ret_1d' : (currentMlSecHorizon === '1m' ? 'ret_1m' : 'ret_1w');
+            secs.sort((a, b) => (b[alphaKey] || 0) - (a[alphaKey] || 0));
+
+            const grid = document.getElementById('mlSectorCardsGrid');
+            if (grid) {
+                grid.innerHTML = secs.map(s => {
+                    const al = s[alphaKey];
+                    const rt = s[retKey];
+                    const beating = al >= 0;
+                    return `<div onclick="drillMlSector('${s.sector}')" class="cursor-pointer p-3.5 rounded-2xl border ${beating ? 'bg-emerald-950/15 border-emerald-500/30 hover:border-emerald-400' : 'bg-rose-950/15 border-rose-500/30 hover:border-rose-400'} transition-all">
+                        <div class="flex justify-between items-center">
+                            <span class="font-black text-white text-xs">${s.sector}</span>
+                            <span class="text-[10px] font-mono text-slate-400">${s.count} stocks</span>
+                        </div>
+                        <div class="mt-2 flex items-baseline justify-between font-mono">
+                            <span class="text-lg font-black ${beating ? 'text-emerald-400' : 'text-rose-400'}">${al >= 0 ? '+' : ''}${al}% α</span>
+                            <span class="text-xs text-slate-300">Raw ${rt >= 0 ? '+' : ''}${rt}%</span>
+                        </div>
+                        <div class="mt-1.5 flex justify-between text-[10px] text-slate-400">
+                            <span>Above 20EMA: ${s.bull_pct}%</span>
+                            <span>Top: <strong class="text-slate-200">${s.leader}</strong></span>
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+            if (!activeMlDrillSector && secs.length > 0) drillMlSector(secs[0].sector);
+            else if (activeMlDrillSector) drillMlSector(activeMlDrillSector);
+        }
+
+        function drillMlSector(secName) {
+            activeMlDrillSector = secName;
+            if (!mlSectorData) return;
+            const sec = (mlSectorData.sectors || []).find(s => s.sector === secName);
+            const titleEl = document.getElementById('mlSectorDrillTitle');
+            const tblEl = document.getElementById('mlSectorDrillTable');
+            if (!sec || !tblEl) return;
+            if (titleEl) titleEl.innerText = `${sec.sector} Constituents (${sec.count}) • 1W Alpha: ${sec.alpha_1w >= 0 ? '+' : ''}${sec.alpha_1w}% vs Nifty`;
+            tblEl.innerHTML = `<table class="w-full text-left border-collapse">
+                <thead><tr class="text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                    <th class="py-2 px-2">Symbol</th><th class="py-2 px-2">CMP</th><th class="py-2 px-2">1D %</th><th class="py-2 px-2">1W %</th><th class="py-2 px-2">1M %</th><th class="py-2 px-2">RSI</th><th class="py-2 px-2">RVOL</th><th class="py-2 px-2">Actions</th>
+                </tr></thead>
+                <tbody>${sec.stocks.map(st => `<tr class="border-b border-slate-800/50 hover:bg-slate-900/60">
+                    <td class="py-2 px-2 font-black text-white">${st.symbol}</td>
+                    <td class="py-2 px-2 font-mono text-slate-200">₹${st.cmp}</td>
+                    <td class="py-2 px-2 font-mono ${st.ret_1d >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${st.ret_1d >= 0 ? '+' : ''}${st.ret_1d}%</td>
+                    <td class="py-2 px-2 font-mono ${st.ret_1w >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${st.ret_1w >= 0 ? '+' : ''}${st.ret_1w}%</td>
+                    <td class="py-2 px-2 font-mono ${st.ret_1m >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${st.ret_1m >= 0 ? '+' : ''}${st.ret_1m}%</td>
+                    <td class="py-2 px-2 font-mono">${st.rsi}</td>
+                    <td class="py-2 px-2 font-mono text-amber-300">${st.rvol}x</td>
+                    <td class="py-2 px-2"><button onclick="switchMlSubTab('research');loadMlResearchNote('${st.symbol}')" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold text-[10px]">📝 Note</button></td>
+                </tr>`).join('')}</tbody>
+            </table>`;
+        }
+
+        async function loadMlSwingLab(stratId = 'ALL') {
+            try {
+                const res = await fetch(`/api/market-lab/swing-lab?strat=${encodeURIComponent(stratId)}&t=${Date.now()}`);
+                const json = await res.json();
+                if (json.status === 'success' && json.data) {
+                    mlSwingData = json.data;
+                    renderMlSwingRadar();
+                }
+            } catch (e) {
+                console.log('Swing lab error:', e);
+            }
+        }
+
+        function renderMlSwingRadar() {
+            if (!mlSwingData) return;
+            const tbl = document.getElementById('mlSwingRadarTable');
+            if (!tbl) return;
+            const rows = mlSwingData.radar || [];
+            if (rows.length === 0) {
+                tbl.innerHTML = '<div class="p-4 text-slate-500">No F&O stocks currently matching this rule.</div>';
+                return;
+            }
+            tbl.innerHTML = `<table class="w-full text-left border-collapse">
+                <thead><tr class="text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                    <th class="py-2 px-2">State</th><th class="py-2 px-2">Symbol</th><th class="py-2 px-2">CMP</th><th class="py-2 px-2">Trigger</th><th class="py-2 px-2">Stop</th><th class="py-2 px-2">3R Target</th><th class="py-2 px-2">RS20 / RVOL</th><th class="py-2 px-2">Rules</th><th class="py-2 px-2">Backtest</th>
+                </tr></thead>
+                <tbody>${rows.slice(0, 35).map(r => {
+                    const badgeCls = r.state === 'TRIGGERED' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : (r.state === 'FORMING' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-slate-800 text-slate-400 border-slate-700');
+                    return `<tr class="border-b border-slate-800/50 hover:bg-slate-900/60">
+                        <td class="py-2 px-2"><span class="px-2 py-0.5 rounded text-[10px] font-black border ${badgeCls}">${r.state}</span></td>
+                        <td class="py-2 px-2 font-black text-white">${r.symbol} <span class="text-[10px] font-normal text-slate-400">${r.sm_sector}</span></td>
+                        <td class="py-2 px-2 font-mono text-slate-200">₹${r.cmp}</td>
+                        <td class="py-2 px-2 font-mono text-sky-300">₹${r.trigger}</td>
+                        <td class="py-2 px-2 font-mono text-rose-300">₹${r.stop} (-${r.risk_pct}%)</td>
+                        <td class="py-2 px-2 font-mono text-emerald-300">₹${r.target_3r}</td>
+                        <td class="py-2 px-2 font-mono">${r.rs_20d >= 0 ? '+' : ''}${r.rs_20d}% / ${r.rvol}x</td>
+                        <td class="py-2 px-2 text-[10px] text-violet-300 font-mono">${r.matched_strats.join(', ')}</td>
+                        <td class="py-2 px-2"><button onclick="document.getElementById('mlBtSymbol').value='${r.symbol}';runMlBacktest()" class="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] hover:bg-emerald-500/30">▶ 2Y Test</button></td>
+                    </tr>`;
+                }).join('')}</tbody>
+            </table>`;
+        }
+
+        async function runMlBacktest() {
+            const sym = (document.getElementById('mlBtSymbol')?.value || 'HAL').toUpperCase().trim();
+            const strat = document.getElementById('mlBtStrat')?.value || 'vcp';
+            const exitMode = document.getElementById('mlBtExit')?.value || 'rr3_40';
+            const out = document.getElementById('mlBtOutput');
+            if (out) out.innerHTML = `<div class="text-slate-400 animate-pulse">Running 2-Year historical simulation on ${sym} (${strat} / ${exitMode})...</div>`;
+            try {
+                const res = await fetch(`/api/market-lab/swing-backtest?symbol=${encodeURIComponent(sym)}&strat=${encodeURIComponent(strat)}&exit_mode=${encodeURIComponent(exitMode)}&t=${Date.now()}`);
+                const d = await res.json();
+                if (d.status !== 'success') {
+                    if (out) out.innerHTML = `<div class="text-rose-400">${d.message || 'Backtest unavailable.'}</div>`;
+                    return;
+                }
+                const s = d.summary || {};
+                const rowsHtml = (d.trades || []).map(t => `<tr class="border-b border-slate-800/50">
+                    <td class="py-1.5 px-2 font-mono">${t.in_date}</td>
+                    <td class="py-1.5 px-2 font-mono text-white">₹${t.p_in}</td>
+                    <td class="py-1.5 px-2 font-mono text-rose-300">₹${t.stop}</td>
+                    <td class="py-1.5 px-2 font-mono text-emerald-300">${t.target ? '₹' + t.target : '--'}</td>
+                    <td class="py-1.5 px-2 font-mono">${t.out_date} (₹${t.p_out})</td>
+                    <td class="py-1.5 px-2 font-mono font-black ${t.R >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.R >= 0 ? '+' : ''}${t.R}R (${t.pct >= 0 ? '+' : ''}${t.pct}%)</td>
+                    <td class="py-1.5 px-2">${t.days}d • ${t.status}</td>
+                </tr>`).join('');
+                if (out) {
+                    out.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4 font-mono">
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">CLOSED TRADES</div><div class="text-lg font-black text-white">${s.trades}</div></div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">WIN RATE</div><div class="text-lg font-black text-emerald-400">${s.win_rate !== null ? s.win_rate + '%' : '--'}</div></div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">AVG EXPECTANCY</div><div class="text-lg font-black text-cyan-300">${s.avg_r !== null ? (s.avg_r >= 0 ? '+' : '') + s.avg_r + 'R' : '--'}</div></div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">CUMULATIVE R</div><div class="text-lg font-black ${s.total_r >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${s.total_r >= 0 ? '+' : ''}${s.total_r}R</div></div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">NET RETURN (AFTER 0.12%)</div><div class="text-lg font-black text-amber-300">${s.total_pct >= 0 ? '+' : ''}${s.total_pct}%</div></div>
+                    </div>
+                    <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+                        <thead><tr class="text-[10px] text-slate-400 uppercase border-b border-slate-800"><th class="py-1.5 px-2">Entry</th><th class="py-1.5 px-2">Price</th><th class="py-1.5 px-2">Stop</th><th class="py-1.5 px-2">Target</th><th class="py-1.5 px-2">Exit</th><th class="py-1.5 px-2">R / Net %</th><th class="py-1.5 px-2">Hold</th></tr></thead>
+                        <tbody>${rowsHtml || '<tr><td colspan="7" class="py-3 text-slate-500">Zero signals fired over the last 2Y window for this rule.</td></tr>'}</tbody>
+                    </table></div>`;
+                }
+            } catch (e) {
+                if (out) out.innerHTML = '<div class="text-rose-400">Backtest execution error.</div>';
+            }
+        }
+
+        async function loadMlResearchNote(symbol = 'HAL') {
+            const sym = (symbol || 'HAL').toUpperCase().trim();
+            if (document.getElementById('mlResSymbol')) document.getElementById('mlResSymbol').value = sym;
+            const body = document.getElementById('mlResearchBody');
+            if (body) body.innerHTML = `<div class="text-slate-400 animate-pulse">Building company research note &amp; SWOT for ${sym}...</div>`;
+            try {
+                const res = await fetch(`/api/market-lab/research?symbol=${encodeURIComponent(sym)}&t=${Date.now()}`);
+                const d = await res.json();
+                if (d.status !== 'success') {
+                    if (body) body.innerHTML = `<div class="text-rose-400">${d.message || 'Not found'}</div>`;
+                    return;
+                }
+                const scoresHtml = Object.entries(d.scores || {}).map(([k, v]) => `<div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                    <div class="text-[10px] text-slate-400 uppercase">${k}</div>
+                    <div class="text-base font-black text-white font-mono mt-0.5">${v} / 10</div>
+                </div>`).join('');
+
+                const swotBox = (title, items, colCls) => `<div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <div class="text-xs font-black uppercase ${colCls} mb-2">${title}</div>
+                    <ul class="space-y-1.5 text-[11px] text-slate-300 list-disc pl-4">${(items || []).map(x => `<li>${x}</li>`).join('')}</ul>
+                </div>`;
+
+                const peersHtml = (d.peers || []).slice(0, 6).map(p => `<span onclick="loadMlResearchNote('${p.symbol}')" class="cursor-pointer px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 font-mono text-[11px]">
+                    <strong class="text-white">${p.symbol}</strong> <span class="${p.ret20 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${p.ret20 >= 0 ? '+' : ''}${p.ret20}% (1M)</span>
+                </span>`).join('');
+
+                if (body) {
+                    body.innerHTML = `<div class="space-y-5">
+                        <div class="flex justify-between items-start flex-wrap gap-3">
+                            <div>
+                                <div class="text-xl font-black text-white">${d.company_name} <span class="text-sky-400 font-mono text-sm">(${d.symbol})</span></div>
+                                <div class="text-xs text-slate-400 mt-0.5">${d.sm_sector} • CMP ₹${d.cmp} (${d.chg_pct >= 0 ? '+' : ''}${d.chg_pct}%) • Sector 1M Alpha: ${d.sector_rel_20d >= 0 ? '+' : ''}${d.sector_rel_20d}%</div>
+                            </div>
+                            <div class="px-4 py-2 rounded-2xl bg-sky-500/15 border border-sky-500/30 text-center">
+                                <div class="text-[10px] text-sky-300 uppercase font-bold">QUANT GRADE</div>
+                                <div class="text-2xl font-black text-white font-mono">${d.grade} <span class="text-xs text-slate-300">(${d.total}/100)</span></div>
+                            </div>
+                        </div>
+                        <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
+                            ${(d.summary || []).map(s => `<p class="text-xs text-slate-200 leading-relaxed">${s}</p>`).join('')}
+                            ${d.wiki?.text ? `<p class="text-[11px] text-slate-400 pt-2 border-t border-slate-800">${d.wiki.text}</p>` : ''}
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${scoresHtml}</div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            ${swotBox('Strengths', d.swot?.Strengths, 'text-emerald-400')}
+                            ${swotBox('Weaknesses', d.swot?.Weaknesses, 'text-rose-400')}
+                            ${swotBox('Opportunities', d.swot?.Opportunities, 'text-sky-400')}
+                            ${swotBox('Threats', d.swot?.Threats, 'text-amber-400')}
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-black uppercase text-slate-400 mb-2">Sector Peers (Click to Switch Research Note)</div>
+                            <div class="flex flex-wrap gap-2">${peersHtml || '<span class="text-slate-500">No F&O peers listed</span>'}</div>
+                        </div>
+                    </div>`;
+                }
+            } catch (e) {
+                if (body) body.innerHTML = '<div class="text-rose-400">Error loading company research note.</div>';
+            }
+        }
 </script>
 
     <!-- GEOPOLITICAL WAR & US-IRAN MISSILE IMPACT MODAL -->
@@ -10400,3 +11086,67 @@ async def chart_endpoint(symbol: str):
     except Exception:
         pass
     return {"status": "fallback", "symbol": sym, "candles": []}
+
+
+# =====================================================================
+# 🧪 NSE MARKET LAB API ROUTES (Standalone / Non-Disruptive)
+# =====================================================================
+@app.get("/api/market-lab/smart-money")
+async def market_lab_smart_money_endpoint():
+    try:
+        try:
+            from api.market_data import angel_client
+        except Exception:
+            from market_data import angel_client
+        universe = get_universe_pro_data()
+        nifty = get_live_nifty_context()
+        data = ml_smart_money(universe, angel_client=angel_client, nifty_ctx=nifty)
+        return {"status": "success", "data": data}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/market-lab/smc")
+async def market_lab_smc_endpoint(symbol: str = "NIFTY", tf: str = "15m"):
+    try:
+        return ml_smc_chart(symbol=symbol, tf=tf)
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/market-lab/sector-map")
+async def market_lab_sector_map_endpoint():
+    try:
+        universe = get_universe_pro_data()
+        nifty = get_live_nifty_context()
+        data = ml_sector_map(universe, nifty_ctx=nifty)
+        return {"status": "success", "data": data}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/market-lab/swing-lab")
+async def market_lab_swing_lab_endpoint(strat: str = "ALL"):
+    try:
+        universe = get_universe_pro_data()
+        data = ml_swing_lab(universe, strat_id=strat)
+        return {"status": "success", "data": data}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/market-lab/swing-backtest")
+async def market_lab_swing_backtest_endpoint(symbol: str = "HAL", strat: str = "vcp", exit_mode: str = "rr3_40"):
+    try:
+        return ml_swing_backtest(symbol=symbol, strat=strat, exit_mode=exit_mode)
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/market-lab/research")
+async def market_lab_research_endpoint(symbol: str = "HAL", fresh: int = 0):
+    try:
+        universe = get_universe_pro_data()
+        return ml_research_note(symbol=symbol, universe=universe, fresh=(fresh == 1))
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
