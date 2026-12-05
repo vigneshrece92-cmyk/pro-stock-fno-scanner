@@ -141,7 +141,7 @@ def _fetch_spark_batch_all(universe_syms: List[str]) -> Dict[str, Dict[str, Any]
         return _SPARK_CACHE["paths"]
 
     all_y = ["^NSEI", "^NSEBANK", "^BSESN"] + [("TMPV.NS" if s == "TATAMOTORS" else f"{s}.NS") for s in universe_syms]
-    chunks = [all_y[i:i + 24] for i in range(0, len(all_y), 24)]
+    chunks = [all_y[i:i + 20] for i in range(0, len(all_y), 20)]
     sess = requests.Session()
     sess.mount("https://", HTTPAdapter(pool_connections=12, pool_maxsize=12))
     sess.headers.update(UA_HEADER)
