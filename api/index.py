@@ -1066,38 +1066,38 @@ HTML_PAGE = """<!DOCTYPE html>
     <!-- Main Content -->
     <main class="max-w-7xl mx-auto px-6 py-8 space-y-6">
         <!-- Main Institutional Navigation Tabs -->
-        <div class="flex items-center gap-2 overflow-x-auto pb-1 border-b border-slate-800/80 mb-6 scrollbar-none">
-            <button onclick="switchMainTab('breakouts')" id="tabBtn_breakouts" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 bg-emerald-500 text-black shadow-lg shadow-emerald-500/20 whitespace-nowrap active:scale-95">
-                <i data-lucide="compass" class="w-4 h-4"></i> 🎯 Breakouts & Breakdowns
+        <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-slate-800/80 mb-6">
+            <button onclick="switchMainTab('breakouts')" id="tabBtn_breakouts" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 bg-emerald-500 text-black shadow-lg shadow-emerald-500/20 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="compass" class="w-4 h-4"></i> 🎯 Breakouts &amp; Breakdowns
             </button>
-            <button onclick="switchMainTab('daily_plan')" id="tabBtn_daily_plan" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-emerald-300 hover:text-white hover:bg-slate-800/80 border border-emerald-500/30 whitespace-nowrap active:scale-95">
+            <button onclick="switchMainTab('daily_plan')" id="tabBtn_daily_plan" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-emerald-300 hover:text-white hover:bg-slate-800/80 border border-emerald-500/30 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="calendar-check" class="w-4 h-4 text-emerald-400"></i> 📅 Daily Entry Suggestions
             </button>
-            <button onclick="switchMainTab('nifty_pro')" id="tabBtn_nifty_pro" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95">
+            <button onclick="switchMainTab('nifty_pro')" id="tabBtn_nifty_pro" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="crosshair" class="w-4 h-4 text-sky-400"></i> ⚡ Nifty 50 Pro Intelligence
             </button>
-            <button onclick="switchMainTab('order_flow')" id="tabBtn_order_flow" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95">
-                <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i> 🌊 Live F&O Order Flow
+            <button onclick="switchMainTab('order_flow')" id="tabBtn_order_flow" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i> 🌊 Live F&amp;O Order Flow
             </button>
-            <button onclick="switchMainTab('oi_heatmap')" id="tabBtn_oi_heatmap" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95">
-                <i data-lucide="layers" class="w-4 h-4"></i> ⚡ Option Chain & OI Heatmap
+            <button onclick="switchMainTab('oi_heatmap')" id="tabBtn_oi_heatmap" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="layers" class="w-4 h-4"></i> ⚡ Option Chain &amp; OI Heatmap
             </button>
-            <button onclick="switchMainTab('fii_dii')" id="tabBtn_fii_dii" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95">
+            <button onclick="switchMainTab('fii_dii')" id="tabBtn_fii_dii" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="pie-chart" class="w-4 h-4"></i> 📊 FII / DII Smart Money
             </button>
-            <button onclick="switchMainTab('macro_war')" id="tabBtn_macro_war" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95">
-                <i data-lucide="globe" class="w-4 h-4"></i> 🌍 Global Macro & War Room
+            <button onclick="switchMainTab('macro_war')" id="tabBtn_macro_war" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="globe" class="w-4 h-4"></i> 🌍 Global Macro &amp; War Room
             </button>
-            <button onclick="switchMainTab('pro_suite')" id="tabBtn_pro_suite" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-amber-300 hover:text-white hover:bg-slate-800/80 border border-amber-500/20 whitespace-nowrap active:scale-95">
+            <button onclick="switchMainTab('pro_suite')" id="tabBtn_pro_suite" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-amber-300 hover:text-white hover:bg-slate-800/80 border border-amber-500/20 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="cpu" class="w-4 h-4 text-amber-400"></i> 🏛️ Pro Multi-Scanners
             </button>
-            <button onclick="switchMainTab('market_lab')" id="tabBtn_market_lab" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-violet-300 hover:text-white hover:bg-slate-800/80 border border-violet-500/30 whitespace-nowrap active:scale-95">
+            <button onclick="switchMainTab('market_lab')" id="tabBtn_market_lab" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-violet-300 hover:text-white hover:bg-slate-800/80 border border-violet-500/30 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="flask-conical" class="w-4 h-4 text-violet-400"></i> 🧪 Market Lab
             </button>
-            <button onclick="switchMainTab('risk_desk')" id="tabBtn_risk_desk" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/20 whitespace-nowrap active:scale-95">
-                <i data-lucide="calculator" class="w-4 h-4 text-cyan-400"></i> 📐 Risk Desk & Trade Log
+            <button onclick="switchMainTab('risk_desk')" id="tabBtn_risk_desk" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/20 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="calculator" class="w-4 h-4 text-cyan-400"></i> 📐 Risk Desk &amp; Trade Log
             </button>
-            <button onclick="switchMainTab('catalysts')" id="tabBtn_catalysts" class="tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap active:scale-95">
+            <button onclick="switchMainTab('catalysts')" id="tabBtn_catalysts" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="rss" class="w-4 h-4"></i> 📢 Corporate Catalyst Wire
             </button>
         </div>
@@ -6272,16 +6272,16 @@ Strategy: Institutional Two-Way Systematic Execution`;
             currentActiveTab = tabId;
             
             // 1. Update button styling
-            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'risk_desk', 'catalysts'];
+            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'market_lab', 'risk_desk', 'catalysts'];
             allBtns.forEach(id => {
                 const btn = document.getElementById(`tabBtn_${id}`);
                 const view = document.getElementById(`view_${id}`);
                 if (btn && view) {
                     if (id === tabId) {
-                        btn.className = "tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 bg-emerald-500 text-black shadow-lg shadow-emerald-500/20 active:scale-95";
+                        btn.className = "tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 bg-emerald-500 text-black shadow-lg shadow-emerald-500/20 whitespace-nowrap shrink-0 active:scale-95";
                         view.classList.remove('hidden');
                     } else {
-                        btn.className = "tab-main-btn px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 active:scale-95";
+                        btn.className = "tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/80 whitespace-nowrap shrink-0 active:scale-95";
                         view.classList.add('hidden');
                     }
                 }
