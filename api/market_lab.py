@@ -149,66 +149,71 @@ def _fetch_spark_batch_all(universe_syms: List[str]) -> Dict[str, Dict[str, Any]
     out: Dict[str, Dict[str, Any]] = {}
 
     def fetch_chunk(batch: List[str]):
-        try:
-            joined = ",".join(urllib.parse.quote(x) for x in batch)
-            url = f"https://query2.finance.yahoo.com/v7/finance/spark?symbols={joined}&range=1d&interval=5m"
-            r = sess.get(url, timeout=5)
-            if r.status_code != 200:
-                return {}
-            res_map = {}
-            results = (r.json().get("spark") or {}).get("result") or []
-            for item in results:
-                y = item.get("symbol", "")
-                resp = (item.get("response") or [None])[0]
-                if not resp or not resp.get("timestamp"):
+        joined = ",".join(urllib.parse.quote(x) for x in batch)
+        for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+            try:
+                url = f"https://{host}/v7/finance/spark?symbols={joined}&range=1d&interval=5m"
+                r = sess.get(url, timeout=5)
+                if r.status_code != 200:
                     continue
-                ts = resp["timestamp"]
-                meta = resp.get("meta") or {}
-                q = ((resp.get("indicators") or {}).get("quote") or [{}])[0]
-                cs = q.get("close") or []
-                hs = q.get("high") or []
-                ls = q.get("low") or []
-                os_ = q.get("open") or []
-                pts = []
-                bars = []
-                for idx_i, (t, c) in enumerate(zip(ts, cs)):
-                    if c is None or c <= 0:
+                res_map = {}
+                results = (r.json().get("spark") or {}).get("result") or []
+                for item in results:
+                    y = item.get("symbol", "")
+                    resp = (item.get("response") or [None])[0]
+                    if not resp or not resp.get("timestamp"):
                         continue
-                    o = os_[idx_i] if idx_i < len(os_) and os_[idx_i] else c
-                    h = hs[idx_i] if idx_i < len(hs) and hs[idx_i] else c
-                    l = ls[idx_i] if idx_i < len(ls) and ls[idx_i] else c
-                    pts.append((int(t), float(c)))
-                    bars.append([round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)])
-                if len(pts) < 2:
-                    continue
-                open_px = bars[0][0] or pts[0][1]
-                t0 = pts[0][0]
-                path = []
-                for t, c in pts:
-                    m_open = max(0, round((t - t0) / 60.0))
-                    pct_o = round(((c - open_px) / max(open_px, 0.01)) * 100.0, 2)
-                    path.append([m_open, pct_o])
-                # Downsample slightly for fast payload if > 40 points
-                if len(path) > 40:
-                    step = max(1, len(path) // 36)
-                    path = path[::step] + ([path[-1]] if path[-1] != path[::step][-1] else [])
-                prev_c = float(meta.get("chartPreviousClose") or open_px)
-                ltp = float(meta.get("regularMarketPrice") or pts[-1][1])
-                sym_clean = "NIFTY" if y == "^NSEI" else ("BANKNIFTY" if y == "^NSEBANK" else ("SENSEX" if y == "^BSESN" else ("TATAMOTORS" if y == "TMPV.NS" else y.replace(".NS", ""))))
-                res_map[sym_clean] = {
-                    "ltp": round(ltp, 2),
-                    "prev": round(prev_c, 2),
-                    "open": round(open_px, 2),
-                    "pct": round(((ltp - prev_c) / max(prev_c, 0.01)) * 100.0, 2),
-                    "from_open": round(((ltp - open_px) / max(open_px, 0.01)) * 100.0, 2),
-                    "path": path,
-                    "bars": bars[-36:],
-                }
-            return res_map
-        except Exception:
-            return {}
+                    ts = resp["timestamp"]
+                    meta = resp.get("meta") or {}
+                    q = ((resp.get("indicators") or {}).get("quote") or [{}])[0]
+                    cs = q.get("close") or []
+                    hs = q.get("high") or []
+                    ls = q.get("low") or []
+                    os_ = q.get("open") or []
+                    pts = []
+                    bars = []
+                    for idx_i, (t, c) in enumerate(zip(ts, cs)):
+                        if c is None or c <= 0:
+                            continue
+                        o = os_[idx_i] if idx_i < len(os_) and os_[idx_i] else c
+                        h = hs[idx_i] if idx_i < len(hs) and hs[idx_i] else c
+                        l = ls[idx_i] if idx_i < len(ls) and ls[idx_i] else c
+                        pts.append((int(t), float(c)))
+                        bars.append([round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)])
+                    if len(pts) < 2:
+                        continue
+                    open_px = bars[0][0] or pts[0][1]
+                    t0 = pts[0][0]
+                    path = []
+                    for t, c in pts:
+                        m_open = max(0, round((t - t0) / 60.0))
+                        pct_o = round(((c - open_px) / max(open_px, 0.01)) * 100.0, 2)
+                        path.append([m_open, pct_o])
+                    if len(path) > 32:
+                        step = max(1, len(path) // 28)
+                        sampled = path[::step]
+                        if sampled[-1] != path[-1]:
+                            sampled.append(path[-1])
+                        path = sampled
+                    prev_c = float(meta.get("chartPreviousClose") or open_px)
+                    ltp = float(meta.get("regularMarketPrice") or pts[-1][1])
+                    sym_clean = "NIFTY" if y == "^NSEI" else ("BANKNIFTY" if y == "^NSEBANK" else ("SENSEX" if y == "^BSESN" else ("TATAMOTORS" if y == "TMPV.NS" else y.replace(".NS", ""))))
+                    res_map[sym_clean] = {
+                        "ltp": round(ltp, 2),
+                        "prev": round(prev_c, 2),
+                        "open": round(open_px, 2),
+                        "pct": round(((ltp - prev_c) / max(prev_c, 0.01)) * 100.0, 2),
+                        "from_open": round(((ltp - open_px) / max(open_px, 0.01)) * 100.0, 2),
+                        "path": path,
+                        "bars": bars[-32:],
+                    }
+                if res_map:
+                    return res_map
+            except Exception:
+                continue
+        return {}
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
         for fut in concurrent.futures.as_completed([ex.submit(fetch_chunk, ch) for ch in chunks]):
             out.update(fut.result() or {})
 
