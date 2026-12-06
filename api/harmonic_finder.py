@@ -42,7 +42,7 @@ PATTERN_META = {
     "Butterfly": {"ab": (0.73, 0.84, 0.786), "bc": (0.35, 0.886, 0.618), "xd": (1.22, 1.44, 1.272), "mode": "ext", "note": "0.786 AB / 1.272 XA Breakout Exhaustion"},
     "Crab": {"ab": (0.35, 0.66, 0.50), "bc": (0.35, 0.886, 0.618), "xd": (1.54, 1.69, 1.618), "mode": "ext", "note": "1.618 XA Deep Climax Reversal"},
     "Deep Crab": {"ab": (0.84, 0.93, 0.886), "bc": (0.35, 0.886, 0.618), "xd": (1.54, 1.69, 1.618), "mode": "ext", "note": "0.886 AB / 1.618 XA Extreme Extension"},
-    "Cypher": {"ab": (0.35, 0.66, 0.50), "bc_xc": (1.10, 1.45, 1.272), "cd_xc": (0.74, 0.84, 0.786), "mode": "cypher", "note": "0.786 XC Extension Reversal"},
+    "Cypher": {"ab": (0.33, 0.66, 0.50), "bc_xc": (1.08, 1.45, 1.272), "cd_xc": (0.74, 0.85, 0.786), "mode": "cypher", "note": "0.786 XC Extension Reversal"},
     "Shark": {"ab": (0.35, 0.85, 0.618), "bc_ab": (1.10, 1.65, 1.272), "cd_ox": (0.84, 1.16, 0.886), "mode": "shark", "note": "1.13-1.618 Impulse / 0.886-1.13 OX Stop-Sweep"},
     "AB=CD": {"ab": (0.382, 0.786, 0.618), "bc": (0.56, 0.82, 0.618), "cd_bc": (1.20, 1.68, 1.272), "mode": "abcd", "note": "Symmetric Measured-Move Reversal"},
 }
@@ -155,7 +155,7 @@ def _zigzag_pct(bars: List[Dict[str, Any]], min_pct: float = 2.0) -> List[Dict[s
 
 
 def _score_ratio(val: float, target: float, tol_span: float) -> float:
-    return max(0.0, 1.0 - abs(val - target) / max(tol_span, 0.05))
+    return max(0.55, 1.0 - 0.45 * min(1.0, abs(val - target) / max(tol_span, 0.05)))
 
 
 def _evaluate_xabcd(
@@ -168,6 +168,7 @@ def _evaluate_xabcd(
     rsis: List[float],
     tf: str,
     forming: bool = False,
+    min_rr: float = 0.9,
 ) -> List[Dict[str, Any]]:
     """Validate 5 alternating pivots (X,A,B,C,D) against all institutional harmonic patterns."""
     # Bullish Reversal: X(L) -> A(H) -> B(L) -> C(H) -> D(L) (buy at D!)
@@ -215,7 +216,7 @@ def _evaluate_xabcd(
     cmp = last_bar["close"]
     d_idx = D["idx"]
     bars_since_d = (len(bars) - 1) - d_idx
-    max_age = {"15m": 8, "1h": 6, "1d": 6, "1mo": 2}.get(tf, 6)
+    max_age = {"15m": 8, "1h": 6, "1d": 6, "1mo": 5}.get(tf, 6)
     if bars_since_d > max_age:
         return []
 
@@ -325,7 +326,7 @@ def _evaluate_xabcd(
         risk = max(abs(entry_px - sl), entry_px * 0.005)
         rew2 = max(abs(t2 - entry_px), 0.0)
         rr = round(rew2 / max(risk, 1e-6), 2)
-        if rr < 0.9:
+        if rr < min_rr:
             continue
 
         # Institutional Confluence Filters
@@ -378,7 +379,7 @@ def _evaluate_xabcd(
             score += 4
 
         dist_to_prz = round(((cmp - prz_mid) / max(prz_mid, 1.0)) * 100.0, 2)
-        max_dist = {"15m": 1.8, "1h": 3.0, "1d": 4.8, "1mo": 7.5}.get(tf, 4.5)
+        max_dist = {"15m": 1.8, "1h": 3.0, "1d": 4.8, "1mo": 22.0}.get(tf, 4.5)
         if abs(dist_to_prz) > max_dist:
             continue
         in_prz = (prz_lo <= cmp <= prz_hi) or abs(dist_to_prz) <= (0.8 if tf == "15m" else 1.5)
@@ -529,7 +530,7 @@ def _project_approaching_prz(
         out.append({
             "pattern": pname,
             "direction": direction,
-            "status": "APPROACHING PRZ",
+            "status": "PRZ ACTIVE" if dist_pct <= 0.75 else "APPROACHING PRZ",
             "tf": tf,
             "accuracy": acc,
             "inst_score": min(97, round(score)),
@@ -567,7 +568,7 @@ def _project_approaching_prz(
     return out
 
 
-def detect_harmonics_for_bars(bars: List[Dict[str, Any]], tf: str = "1d") -> List[Dict[str, Any]]:
+def detect_harmonics_for_bars(bars: List[Dict[str, Any]], tf: str = "1d", min_rr: float = 0.9) -> List[Dict[str, Any]]:
     """Run multi-depth Fractal + Pct ZigZag harmonic scan on OHLCV bars and deduplicate best hits."""
     if not bars or len(bars) < 28:
         return []
@@ -577,7 +578,7 @@ def detect_harmonics_for_bars(bars: List[Dict[str, Any]], tf: str = "1d") -> Lis
 
     best_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
     depths = (2, 3, 4, 5) if tf in ("1mo",) else (2, 3, 5, 7)
-    pct_grid = (0.5, 1.0) if tf == "15m" else ((1.2, 2.5) if tf == "1h" else ((4.0, 8.0) if tf == "1mo" else (2.0, 3.8)))
+    pct_grid = (0.5, 1.0) if tf == "15m" else ((1.2, 2.5) if tf == "1h" else ((8.0, 14.0) if tf == "1mo" else (2.0, 3.8)))
 
     pivot_sets = [_extract_pivots(bars, depth=d) for d in depths] + [_zigzag_pct(bars, min_pct=p) for p in pct_grid]
 
@@ -585,7 +586,7 @@ def detect_harmonics_for_bars(bars: List[Dict[str, Any]], tf: str = "1d") -> Lis
         if len(pivots) >= 5:
             for start in range(max(0, len(pivots) - 8), len(pivots) - 4):
                 X, A, B, C, D = pivots[start:start + 5]
-                for h in _evaluate_xabcd(X, A, B, C, D, bars, rsis, tf, forming=False):
+                for h in _evaluate_xabcd(X, A, B, C, D, bars, rsis, tf, forming=False, min_rr=min_rr):
                     key = (h["pattern"], h["direction"])
                     prev = best_map.get(key)
                     if not prev or (h["inst_score"], h["points"]["D"]["idx"]) > (prev["inst_score"], prev["points"]["D"]["idx"]):
@@ -788,7 +789,7 @@ def inspect_symbol_harmonics(symbol: str, tf: str = "1d") -> Dict[str, Any]:
     if not bars:
         return {"status": "error", "symbol": sym, "message": f"Unable to load {tf_key} bars for {sym}"}
 
-    hits = detect_harmonics_for_bars(bars, tf=tf_key)
+    hits = detect_harmonics_for_bars(bars, tf=tf_key, min_rr=0.6)
     for h in hits:
         h["symbol"] = sym
 

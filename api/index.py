@@ -3654,6 +3654,7 @@ HTML_PAGE = """<!DOCTYPE html>
                             <option value="APPROACHING PRZ">⏳ Approaching PRZ</option>
                             <option value="CONFIRMED">✅ Confirmed Reversal</option>
                         </select>
+                        <input type="text" id="hfCardSearch" onkeyup="renderHarmonicCards()" placeholder="Filter card (e.g. ITC)" class="w-36 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-white uppercase focus:outline-none focus:border-fuchsia-400">
                     </div>
                 </div>
             </div>
@@ -9729,10 +9730,12 @@ Strategy: Institutional Two-Way Systematic Execution`;
             const pFilt = document.getElementById('hfPatternFilter')?.value || 'ALL';
             const dFilt = document.getElementById('hfDirFilter')?.value || 'ALL';
             const sFilt = document.getElementById('hfStatusFilter')?.value || 'ALL';
+            const qFilt = (document.getElementById('hfCardSearch')?.value || '').trim().toUpperCase();
             const rows = (fullHarmonicData.patterns || []).filter(h => {
                 if (pFilt !== 'ALL' && h.pattern !== pFilt) return false;
                 if (dFilt !== 'ALL' && h.direction !== dFilt) return false;
                 if (sFilt !== 'ALL' && h.status !== sFilt) return false;
+                if (qFilt && !h.symbol.includes(qFilt) && !(h.company_name || '').toUpperCase().includes(qFilt)) return false;
                 return true;
             });
             if (document.getElementById('hfStatBull')) document.getElementById('hfStatBull').innerText = rows.filter(r => r.direction === 'BULLISH').length;
