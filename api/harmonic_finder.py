@@ -282,7 +282,27 @@ def _evaluate_xabcd(
         prz_hi = round(max(target_d, dp) + prz_pad * 0.5, 2)
 
         # Ensure live CMP hasn't completely blown past SL or already hit T2
-        if direction == "BULLISH":
+        # Institutional Half Bat uses PRZ invalidation beyond 0.786 XA (since D is at 0.50-0.618 XA) + T3 extension beyond A
+        if pname == "Half Bat":
+            if direction == "BULLISH":
+                sl = round(ap - 0.786 * xa, 2)
+                if sl >= dp * 0.992:
+                    sl = round(dp * 0.975, 2)
+                t1 = round(dp + 0.618 * cd, 2)
+                t2 = round(ap, 2)
+                t3 = round(ap + 0.272 * xa, 2)
+                if cmp < sl * 0.995 or cmp > t2 * 1.01:
+                    continue
+            else:
+                sl = round(ap + 0.786 * xa, 2)
+                if sl <= dp * 1.008:
+                    sl = round(dp * 1.025, 2)
+                t1 = round(dp - 0.618 * cd, 2)
+                t2 = round(ap, 2)
+                t3 = round(ap - 0.272 * xa, 2)
+                if cmp > sl * 1.005 or cmp < t2 * 0.99:
+                    continue
+        elif direction == "BULLISH":
             sl = round(min(xp, dp) - xa * (0.08 if mode == "ret" else 0.14), 2)
             if sl >= dp * 0.992:
                 sl = round(dp * 0.975, 2)
@@ -463,7 +483,18 @@ def _project_approaching_prz(
         prz_pad = max(xa * 0.025, proj_d * 0.004)
         prz_lo = round(proj_d - prz_pad * 0.5, 2)
         prz_hi = round(proj_d + prz_pad * 0.5, 2)
-        if direction == "BULLISH":
+        if pname == "Half Bat":
+            if direction == "BULLISH":
+                sl = round(ap - 0.786 * xa, 2)
+                t1 = round(proj_d + 0.618 * cd, 2)
+                t2 = round(ap, 2)
+                t3 = round(ap + 0.272 * xa, 2)
+            else:
+                sl = round(ap + 0.786 * xa, 2)
+                t1 = round(proj_d - 0.618 * cd, 2)
+                t2 = round(ap, 2)
+                t3 = round(ap - 0.272 * xa, 2)
+        elif direction == "BULLISH":
             sl = round(min(xp, proj_d) - xa * sl_pad, 2)
             t1 = round(proj_d + 0.382 * cd, 2)
             t2 = round(proj_d + 0.618 * cd, 2)
