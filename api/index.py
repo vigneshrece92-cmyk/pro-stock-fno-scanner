@@ -28,6 +28,10 @@ try:
         run_symbol_swing_backtest as ml_swing_backtest,
         build_research_note_payload as ml_research_note,
     )
+    from api.harmonic_finder import (
+        scan_harmonic_universe as hf_scan_universe,
+        inspect_symbol_harmonics as hf_inspect_symbol,
+    )
 except Exception:
     from order_flow import build_order_flow_payload
     from market_data import (
@@ -43,6 +47,10 @@ except Exception:
         build_swing_lab_payload as ml_swing_lab,
         run_symbol_swing_backtest as ml_swing_backtest,
         build_research_note_payload as ml_research_note,
+    )
+    from harmonic_finder import (
+        scan_harmonic_universe as hf_scan_universe,
+        inspect_symbol_harmonics as hf_inspect_symbol,
     )
 
 app = FastAPI(title="Vickyvaio Breakouts")
@@ -1094,6 +1102,9 @@ HTML_PAGE = """<!DOCTYPE html>
             </button>
             <button onclick="switchMainTab('market_lab')" id="tabBtn_market_lab" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-violet-300 hover:text-white hover:bg-slate-800/80 border border-violet-500/30 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="flask-conical" class="w-4 h-4 text-violet-400"></i> 🧪 Market Lab
+            </button>
+            <button onclick="switchMainTab('harmonic_finder')" id="tabBtn_harmonic_finder" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-fuchsia-300 hover:text-white hover:bg-slate-800/80 border border-fuchsia-500/30 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="triangle" class="w-4 h-4 text-fuchsia-400"></i> 🦋 Harmonic Finder
             </button>
             <button onclick="switchMainTab('risk_desk')" id="tabBtn_risk_desk" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/20 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="calculator" class="w-4 h-4 text-cyan-400"></i> 📐 Risk Desk &amp; Trade Log
@@ -3582,6 +3593,118 @@ HTML_PAGE = """<!DOCTYPE html>
                 </div>
             </div>
         </div>
+
+        <!-- TAB: 🦋 INSTITUTIONAL HARMONIC PATTERN FINDER (Half Bat, Bat, Gartley, Butterfly, Crab, Cypher, Shark, AB=CD) -->
+        <div id="view_harmonic_finder" class="tab-view hidden space-y-6">
+
+            <!-- Header Banner & Multi-Timeframe Controls -->
+            <div class="glass-card rounded-2xl p-6 border border-fuchsia-500/30 bg-gradient-to-r from-slate-950 via-slate-900 to-fuchsia-950/30 shadow-2xl space-y-4">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 mb-2 flex-wrap">
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40">INSTITUTIONAL XABCD ENGINE</span>
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" id="hfMetaBadge">218 F&amp;O Stocks + NIFTY / BANKNIFTY</span>
+                        </div>
+                        <h2 class="text-2xl font-black text-white">🦋 Harmonic Pattern Finder — Half Bat, Bat, Gartley, Cypher &amp; Crab</h2>
+                        <p class="text-xs text-slate-400 mt-1">Scans multi-depth ZigZag pivots across <b>15m, 1H, Daily &amp; Monthly</b> bars for exact XABCD Fibonacci geometries, Potential Reversal Zones (PRZ), RSI divergence, RVOL spikes, SL beyond X &amp; 0.382–0.618 CD targets.</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <input type="text" id="hfInspectInput" value="NIFTY" placeholder="Inspect Symbol..." onkeydown="if(event.key==='Enter') inspectHarmonicSymbol(this.value, currentHfTf)" class="w-36 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white uppercase focus:outline-none focus:border-fuchsia-400">
+                        <button onclick="inspectHarmonicSymbol(document.getElementById('hfInspectInput').value, currentHfTf)" class="px-3.5 py-2 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold text-xs rounded-xl transition-all active:scale-95">Plot XABCD</button>
+                        <button onclick="loadHarmonicFinder(true)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 active:scale-95">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="hfRefreshIcon"></i> Scan Now
+                        </button>
+                        <button onclick="dispatchHarmonicTelegram()" class="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs rounded-xl transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 active:scale-95">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i> Push Top Setups to Bot
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Timeframe Selector + Pattern Filter Pills -->
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/80">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-[10px] font-black uppercase text-slate-400 mr-1">TIMEFRAME:</span>
+                        <button onclick="setHarmonicTf('15m')" id="hfTfBtn_15m" class="hf-tf-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">⚡ 15m Intraday</button>
+                        <button onclick="setHarmonicTf('1h')" id="hfTfBtn_1h" class="hf-tf-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">⏱️ 1H Swing</button>
+                        <button onclick="setHarmonicTf('1d')" id="hfTfBtn_1d" class="hf-tf-btn px-3 py-1.5 rounded-xl text-xs font-black bg-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/20">📅 Daily</button>
+                        <button onclick="setHarmonicTf('1mo')" id="hfTfBtn_1mo" class="hf-tf-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">🏛️ Monthly Macro</button>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <select id="hfPatternFilter" onchange="renderHarmonicCards()" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                            <option value="ALL">All 10 Harmonic Patterns</option>
+                            <option value="Half Bat">🦇 Half Bat (0.50-0.618 XA)</option>
+                            <option value="Bat">Bat (0.886 XA)</option>
+                            <option value="Alt Bat">Alt Bat (1.13 XA)</option>
+                            <option value="Gartley">Gartley (0.786 XA)</option>
+                            <option value="Butterfly">Butterfly (1.272 XA)</option>
+                            <option value="Crab">Crab (1.618 XA)</option>
+                            <option value="Deep Crab">Deep Crab (1.618 XA)</option>
+                            <option value="Cypher">Cypher (0.786 XC)</option>
+                            <option value="Shark">Shark (0.886-1.13 OX)</option>
+                            <option value="AB=CD">AB=CD Measured</option>
+                        </select>
+                        <select id="hfDirFilter" onchange="renderHarmonicCards()" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                            <option value="ALL">All Directions</option>
+                            <option value="BULLISH">🟢 Bullish PRZ Only</option>
+                            <option value="BEARISH">🔴 Bearish PRZ Only</option>
+                        </select>
+                        <select id="hfStatusFilter" onchange="renderHarmonicCards()" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                            <option value="ALL">All Statuses</option>
+                            <option value="PRZ ACTIVE">🔥 PRZ Active Now</option>
+                            <option value="APPROACHING PRZ">⏳ Approaching PRZ</option>
+                            <option value="CONFIRMED">✅ Confirmed Reversal</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI Summary Strip -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="hfKpiStrip">
+                <div class="glass-card p-4 rounded-2xl border border-fuchsia-500/30 bg-fuchsia-500/5">
+                    <div class="text-[11px] text-fuchsia-300 font-bold uppercase">🦇 Half Bat Setups</div>
+                    <div class="text-2xl font-black text-white mt-1" id="hfStatHalfBat">--</div>
+                    <div class="text-[10px] text-slate-400">0.382-0.50 AB • 0.50-0.618 XA PRZ</div>
+                </div>
+                <div class="glass-card p-4 rounded-2xl border border-slate-800">
+                    <div class="text-[11px] text-slate-400 font-bold uppercase">Total Harmonics Detected</div>
+                    <div class="text-2xl font-black text-white mt-1" id="hfStatTotal">--</div>
+                    <div class="text-[10px] text-slate-400" id="hfStatScanned">Across 220 F&amp;O + Indices</div>
+                </div>
+                <div class="glass-card p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5">
+                    <div class="text-[11px] text-emerald-300 font-bold uppercase">🟢 Bullish Reversal PRZ</div>
+                    <div class="text-2xl font-black text-emerald-400 mt-1" id="hfStatBull">--</div>
+                    <div class="text-[10px] text-slate-400">Buy Calls / Reversal Longs at D</div>
+                </div>
+                <div class="glass-card p-4 rounded-2xl border border-rose-500/30 bg-rose-500/5">
+                    <div class="text-[11px] text-rose-300 font-bold uppercase">🔴 Bearish Supply PRZ</div>
+                    <div class="text-2xl font-black text-rose-400 mt-1" id="hfStatBear">--</div>
+                    <div class="text-[10px] text-slate-400">Buy Puts / Exhaustion Shorts at D</div>
+                </div>
+            </div>
+
+            <!-- Live XABCD Lightweight Charts Visualizer -->
+            <div class="glass-card rounded-2xl p-5 border border-fuchsia-500/30 bg-slate-950/80 space-y-3" id="hfChartPanel">
+                <div class="flex justify-between items-center flex-wrap gap-2">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-sm font-black text-white" id="hfChartTitle">🦋 XABCD Batwing &amp; Institutional PRZ Visualizer</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30" id="hfChartRatioBadge">Select any setup card below to inspect</span>
+                        </div>
+                        <div class="text-[11px] text-slate-400 mt-0.5 font-mono" id="hfChartLevelsMeta">X • A • B • C • D coordinates, PRZ zone, SL (beyond X), T1 (0.382 CD), T2 (0.618 CD), T3 (Point A)</div>
+                    </div>
+                </div>
+                <div id="hfLwcWrap" style="position:relative;height:400px;border:1px solid #1e293b;border-radius:12px;background:#090d16;overflow:hidden;">
+                    <div id="hfLwcContainer" style="width:100%;height:100%;"></div>
+                    <canvas id="hfOverlayCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
+                </div>
+            </div>
+
+            <!-- Harmonic Setups Cards Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="hfCardsGrid">
+                <div class="lg:col-span-2 p-10 text-center text-slate-400 text-xs">Loading Institutional Harmonic Pattern Scanner...</div>
+            </div>
+
+        </div><!-- END view_harmonic_finder -->
 
         <!-- TAB 9: 📐 INSTITUTIONAL POSITION SIZER & LIVE TRADE TRACKER -->
         <div id="view_risk_desk" class="tab-view hidden space-y-6">
@@ -6302,7 +6425,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
             currentActiveTab = tabId;
             
             // 1. Update button styling
-            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'market_lab', 'risk_desk', 'catalysts'];
+            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'market_lab', 'harmonic_finder', 'risk_desk', 'catalysts'];
             allBtns.forEach(id => {
                 const btn = document.getElementById(`tabBtn_${id}`);
                 const view = document.getElementById(`view_${id}`);
@@ -6355,6 +6478,8 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 loadMacroWarView();
             } else if (tabId === 'market_lab') {
                 loadMarketLab();
+            } else if (tabId === 'harmonic_finder') {
+                loadHarmonicFinder();
             }
 
             if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -9553,6 +9678,295 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 if (body) body.innerHTML = '<div class="text-rose-400">Error loading company research note.</div>';
             }
         }
+
+        // =========================================================================
+        // 🦋 HARMONIC PATTERN FINDER CONTROLLER (Half Bat, Bat, Gartley, Cypher, Crab)
+        // =========================================================================
+        let fullHarmonicData = null;
+        let currentHfTf = '1d';
+        let hfLwcChart = null;
+        let hfCandleSeries = null;
+        let hfInspectData = null;
+        let hfActivePattern = null;
+        let hfOvRunning = false;
+
+        function setHarmonicTf(tf) {
+            currentHfTf = tf;
+            document.querySelectorAll('.hf-tf-btn').forEach(b => {
+                b.className = 'hf-tf-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800';
+            });
+            const el = document.getElementById('hfTfBtn_' + tf);
+            if (el) el.className = 'hf-tf-btn px-3 py-1.5 rounded-xl text-xs font-black bg-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/20';
+            loadHarmonicFinder(false);
+        }
+
+        async function loadHarmonicFinder(force = false) {
+            const icon = document.getElementById('hfRefreshIcon');
+            if (icon) icon.classList.add('animate-spin');
+            try {
+                const res = await fetch(`/api/harmonic/scan?tf=${encodeURIComponent(currentHfTf)}&force=${force ? 1 : 0}&t=${Date.now()}`);
+                const json = await res.json();
+                if (json.status === 'success') {
+                    fullHarmonicData = json;
+                    if (document.getElementById('hfStatHalfBat')) document.getElementById('hfStatHalfBat').innerText = json.half_bat_count || 0;
+                    if (document.getElementById('hfStatTotal')) document.getElementById('hfStatTotal').innerText = json.total_patterns || 0;
+                    if (document.getElementById('hfStatScanned')) document.getElementById('hfStatScanned').innerText = `Scanned ${json.scanned || 0} F&O + Indices • ${json.timestamp || ''}`;
+                    renderHarmonicCards();
+                    if ((json.patterns || []).length > 0 && !hfInspectData) {
+                        const first = json.patterns[0];
+                        plotHarmonicPatternObj(first);
+                    }
+                }
+            } catch (e) {
+                console.log('Harmonic scan error:', e);
+            } finally {
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        function renderHarmonicCards() {
+            if (!fullHarmonicData) return;
+            const pFilt = document.getElementById('hfPatternFilter')?.value || 'ALL';
+            const dFilt = document.getElementById('hfDirFilter')?.value || 'ALL';
+            const sFilt = document.getElementById('hfStatusFilter')?.value || 'ALL';
+            const rows = (fullHarmonicData.patterns || []).filter(h => {
+                if (pFilt !== 'ALL' && h.pattern !== pFilt) return false;
+                if (dFilt !== 'ALL' && h.direction !== dFilt) return false;
+                if (sFilt !== 'ALL' && h.status !== sFilt) return false;
+                return true;
+            });
+            if (document.getElementById('hfStatBull')) document.getElementById('hfStatBull').innerText = rows.filter(r => r.direction === 'BULLISH').length;
+            if (document.getElementById('hfStatBear')) document.getElementById('hfStatBear').innerText = rows.filter(r => r.direction === 'BEARISH').length;
+
+            const grid = document.getElementById('hfCardsGrid');
+            if (!grid) return;
+            if (rows.length === 0) {
+                grid.innerHTML = `<div class="lg:col-span-2 p-10 text-center text-slate-400 text-xs glass-card rounded-2xl border border-slate-800">No harmonic setups match current filters on ${currentHfTf}. Try "All Patterns" or switch timeframe.</div>`;
+                return;
+            }
+            grid.innerHTML = rows.map((h, i) => {
+                const isBull = h.direction === 'BULLISH';
+                const isHB = h.pattern === 'Half Bat';
+                const statusBadge = h.status === 'PRZ ACTIVE' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : (h.status === 'APPROACHING PRZ' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40');
+                const confTags = (h.confluences || []).slice(0, 4).map(c => `<span class="px-2 py-0.5 rounded bg-slate-800/90 text-[10px] text-slate-300 border border-slate-700/70">✓ ${c}</span>`).join(' ');
+                return `<div class="glass-card rounded-2xl p-5 border ${isHB ? 'border-fuchsia-500/50 bg-fuchsia-950/10' : (isBull ? 'border-emerald-500/30' : 'border-rose-500/30')} space-y-3 hover:border-white/30 transition-all">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-lg font-black text-white">${h.symbol}</span>
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-black ${isHB ? 'bg-fuchsia-500 text-white' : 'bg-slate-800 text-fuchsia-300 border border-fuchsia-500/30'}">${isHB ? '🦇 ' : ''}${h.pattern.toUpperCase()}</span>
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-black ${isBull ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${h.direction}</span>
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold border ${statusBadge}">${h.status}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${h.company_name || h.symbol} • ${h.sector} • TF: <b>${h.tf}</b></div>
+                        </div>
+                        <div class="text-right font-mono">
+                            <div class="text-lg font-black text-white">₹${h.cmp}</div>
+                            <div class="text-[10px] text-fuchsia-300 font-bold">Inst Score: ${h.inst_score}/100 • Fib ${h.accuracy}%</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] font-mono bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+                        <div><span class="text-[9px] text-slate-500 block">PRZ ZONE (D)</span><b class="text-amber-300">₹${h.prz_lo}-${h.prz_hi}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">STOP LOSS (X)</span><b class="text-rose-400">₹${h.sl}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">T1 (0.382 CD)</span><b class="text-emerald-300">₹${h.t1}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">T2 (0.618 CD)</span><b class="text-emerald-400">₹${h.t2}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">R:R / T3 (A)</span><b class="text-cyan-300">1:${h.rr} (₹${h.t3})</b></div>
+                    </div>
+
+                    <div class="flex items-center justify-between flex-wrap gap-2 text-[10px] font-mono text-slate-400">
+                        <span>Fibs: AB=${h.ratios.ab_xa} • BC=${h.ratios.bc_ab} • AD=${h.ratios.ad_xa}</span>
+                        <span>RSI: <b>${h.rsi}</b> • RVOL: <b class="text-amber-300">${h.rvol}x</b></span>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">${confTags}</div>
+
+                    ${h.option_contract ? `<div class="text-[11px] font-mono px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-sky-300">⚡ Option Play: <b>${h.option_contract}</b></div>` : ''}
+
+                    <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80 flex-wrap">
+                        <button onclick="plotHarmonicCardByIdx('${h.symbol}','${h.pattern}','${h.direction}')" class="px-3.5 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold text-xs active:scale-95">📈 View XABCD Chart</button>
+                        <button onclick="inspectHarmonicSymbol('${h.symbol}','${h.tf}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700">🔍 Re-Scan ${h.symbol}</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function plotHarmonicCardByIdx(sym, pat, dir) {
+            const h = (fullHarmonicData?.patterns || []).find(x => x.symbol === sym && x.pattern === pat && x.direction === dir);
+            if (h) {
+                plotHarmonicPatternObj(h);
+                document.getElementById('hfChartPanel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        async function plotHarmonicPatternObj(h) {
+            hfActivePattern = h;
+            await inspectHarmonicSymbol(h.symbol, h.tf || currentHfTf, h);
+        }
+
+        async function inspectHarmonicSymbol(sym, tf = '1d', forcePat = null) {
+            const clean = (sym || 'NIFTY').toUpperCase().trim();
+            if (document.getElementById('hfInspectInput')) document.getElementById('hfInspectInput').value = clean;
+            const titleEl = document.getElementById('hfChartTitle');
+            const badgeEl = document.getElementById('hfChartRatioBadge');
+            const metaEl = document.getElementById('hfChartLevelsMeta');
+            if (titleEl) titleEl.innerText = `Loading XABCD Chart for ${clean} (${tf})...`;
+
+            try {
+                const res = await fetch(`/api/harmonic/inspect?symbol=${encodeURIComponent(clean)}&tf=${encodeURIComponent(tf)}&t=${Date.now()}`);
+                const d = await res.json();
+                if (d.status !== 'success' || !d.candles || !d.candles.length) {
+                    if (titleEl) titleEl.innerText = d.message || `No bars found for ${clean}`;
+                    return;
+                }
+                hfInspectData = d;
+                const chosen = forcePat || (d.patterns && d.patterns[0]) || null;
+                hfActivePattern = chosen;
+
+                if (titleEl) {
+                    titleEl.innerText = chosen
+                        ? `🦋 ${clean} • ${chosen.pattern.toUpperCase()} (${chosen.direction}) • ${tf.toUpperCase()} • CMP ₹${d.cmp}`
+                        : `${clean} (${tf.toUpperCase()}) • CMP ₹${d.cmp} — No active XABCD pattern right now`;
+                }
+                if (badgeEl) {
+                    badgeEl.innerText = chosen ? `${chosen.status} • Score ${chosen.inst_score}/100 • Fib ${chosen.accuracy}%` : 'NO PATTERN';
+                }
+                if (metaEl && chosen) {
+                    metaEl.innerText = `PRZ ₹${chosen.prz_lo}–${chosen.prz_hi} • SL ₹${chosen.sl} • T1 ₹${chosen.t1} • T2 ₹${chosen.t2} • T3 ₹${chosen.t3} (R:R 1:${chosen.rr})`;
+                }
+
+                const cont = document.getElementById('hfLwcContainer');
+                if (!hfLwcChart && window.LightweightCharts && cont) {
+                    hfLwcChart = LightweightCharts.createChart(cont, {
+                        layout: { background: { color: '#090d16' }, textColor: '#94a3b8', fontFamily: 'JetBrains Mono', fontSize: 11 },
+                        grid: { vertLines: { color: '#131b2e' }, horzLines: { color: '#131b2e' } },
+                        timeScale: { timeVisible: true, borderColor: '#1e293b', rightOffset: 12 },
+                        rightPriceScale: { borderColor: '#1e293b' },
+                        crosshair: { mode: 0 },
+                    });
+                    hfCandleSeries = hfLwcChart.addCandlestickSeries({ upColor: '#10b981', downColor: '#f43f5e', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#f43f5e' });
+                    new ResizeObserver(() => {
+                        if (hfLwcChart && cont.clientWidth) hfLwcChart.applyOptions({ width: cont.clientWidth, height: cont.clientHeight });
+                    }).observe(cont);
+                }
+
+                if (hfCandleSeries) {
+                    hfCandleSeries.setData(d.candles.map(({ volume, ...c }) => c));
+                    hfCandleSeries.priceScale().applyOptions({ autoScale: true });
+                    hfLwcChart.timeScale().fitContent();
+                }
+
+                if (!hfOvRunning) {
+                    hfOvRunning = true;
+                    requestAnimationFrame(drawHfOverlayCanvas);
+                }
+            } catch (e) {
+                if (titleEl) titleEl.innerText = 'Error inspecting symbol harmonics.';
+            }
+        }
+
+        function drawHfOverlayCanvas() {
+            const cv = document.getElementById('hfOverlayCanvas');
+            const wrap = document.getElementById('hfLwcWrap');
+            const tabVisible = currentActiveTab === 'harmonic_finder';
+            if (cv && wrap && tabVisible && hfInspectData && hfLwcChart && hfCandleSeries) {
+                const dpr = window.devicePixelRatio || 1, W = wrap.clientWidth, Hh = wrap.clientHeight;
+                if (cv.width !== W * dpr || cv.height !== Hh * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; }
+                const x = cv.getContext('2d');
+                x.setTransform(dpr, 0, 0, dpr, 0, 0);
+                x.clearRect(0, 0, W, Hh);
+
+                const p = hfActivePattern;
+                if (p && p.points) {
+                    const ts = hfLwcChart.timeScale(), pw = ts.width();
+                    x.save(); x.beginPath(); x.rect(0, 0, pw, Hh - 24); x.clip();
+
+                    const pts = ['X','A','B','C','D'].map(k => {
+                        const pt = p.points[k];
+                        const cx = ts.timeToCoordinate(pt.time);
+                        const cy = hfCandleSeries.priceToCoordinate(pt.price);
+                        return (cx != null && cy != null) ? { k, cx, cy, price: pt.price } : null;
+                    });
+
+                    if (pts.every(Boolean)) {
+                        const [X, A, B, C, D] = pts;
+                        const isBull = p.direction === 'BULLISH';
+                        const fillCol = isBull ? 'rgba(16,185,129,0.16)' : 'rgba(244,63,94,0.16)';
+                        const lineCol = isBull ? '#34d399' : '#fb7185';
+
+                        // Draw XAB & BCD Batwing Triangles
+                        x.fillStyle = fillCol;
+                        x.beginPath(); x.moveTo(X.cx, X.cy); x.lineTo(A.cx, A.cy); x.lineTo(B.cx, B.cy); x.closePath(); x.fill();
+                        x.beginPath(); x.moveTo(B.cx, B.cy); x.lineTo(C.cx, C.cy); x.lineTo(D.cx, D.cy); x.closePath(); x.fill();
+
+                        // Dashed X-B, A-C, X-D ratio lines
+                        x.setLineDash([4, 4]); x.strokeStyle = 'rgba(217,70,239,0.75)'; x.lineWidth = 1.2;
+                        [[X, B], [A, C], [X, D]].forEach(([p1, p2]) => {
+                            x.beginPath(); x.moveTo(p1.cx, p1.cy); x.lineTo(p2.cx, p2.cy); x.stroke();
+                        });
+                        x.setLineDash([]);
+
+                        // Solid X->A->B->C->D perimeter
+                        x.strokeStyle = lineCol; x.lineWidth = 2.2;
+                        x.beginPath(); x.moveTo(X.cx, X.cy); x.lineTo(A.cx, A.cy); x.lineTo(B.cx, B.cy); x.lineTo(C.cx, C.cy); x.lineTo(D.cx, D.cy); x.stroke();
+
+                        // Fib Ratio Labels on Midpoints
+                        x.font = '700 10px JetBrains Mono, monospace';
+                        x.fillStyle = '#f0abfc';
+                        x.fillText(`AB ${p.ratios.ab_xa}`, (X.cx + B.cx) / 2 - 20, (X.cy + B.cy) / 2);
+                        x.fillText(`BC ${p.ratios.bc_ab}`, (A.cx + C.cx) / 2 - 20, (A.cy + C.cy) / 2);
+                        x.fillText(`AD ${p.ratios.ad_xa}`, (X.cx + D.cx) / 2 - 20, (X.cy + D.cy) / 2);
+
+                        // Vertex Dots & Labels
+                        pts.forEach(pt => {
+                            x.fillStyle = pt.k === 'D' ? '#f59e0b' : lineCol;
+                            x.beginPath(); x.arc(pt.cx, pt.cy, pt.k === 'D' ? 5 : 4, 0, Math.PI * 2); x.fill();
+                            x.fillStyle = '#fff';
+                            x.fillText(`${pt.k} (₹${pt.price})`, pt.cx + 6, pt.cy - 6);
+                        });
+                    }
+
+                    // PRZ Box & SL / T1 / T2 Horizontal Lines
+                    const yPrzHi = hfCandleSeries.priceToCoordinate(p.prz_hi);
+                    const yPrzLo = hfCandleSeries.priceToCoordinate(p.prz_lo);
+                    if (yPrzHi != null && yPrzLo != null) {
+                        x.fillStyle = 'rgba(245,158,11,0.18)';
+                        x.fillRect(pw * 0.55, Math.min(yPrzHi, yPrzLo), pw * 0.45, Math.max(4, Math.abs(yPrzLo - yPrzHi)));
+                    }
+                    [[p.sl, '#f43f5e', `SL ₹${p.sl}`], [p.t1, '#34d399', `T1 ₹${p.t1}`], [p.t2, '#10b981', `T2 ₹${p.t2}`]].forEach(([px, col, lbl]) => {
+                        const yy = hfCandleSeries.priceToCoordinate(px); if (yy == null) return;
+                        x.setLineDash([5, 4]); x.strokeStyle = col; x.lineWidth = 1.1;
+                        x.beginPath(); x.moveTo(pw * 0.55, yy); x.lineTo(pw, yy); x.stroke(); x.setLineDash([]);
+                        x.font = '700 10px JetBrains Mono'; x.fillStyle = col; x.fillText(lbl, pw * 0.56, yy - 4);
+                    });
+
+                    x.restore();
+                }
+            }
+            if (tabVisible) requestAnimationFrame(drawHfOverlayCanvas);
+            else hfOvRunning = false;
+        }
+
+        async function dispatchHarmonicTelegram() {
+            const creds = getTelegramCreds();
+            if (!creds.token || !creds.chatId) {
+                openTelegramModal();
+                showToast('⚠️ Configure Telegram credentials first.');
+                return;
+            }
+            try {
+                const res = await fetch('/api/harmonic/dispatch-telegram', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ bot_token: creds.token, chat_id: creds.chatId, tf: currentHfTf })
+                });
+                const json = await res.json();
+                if (json.status === 'success') showToast('✅ Harmonic alerts pushed to Telegram!');
+                else showToast('❌ Telegram Error: ' + (json.message || 'Unknown error'));
+            } catch (e) {
+                showToast('❌ Network error dispatching harmonic alerts.');
+            }
+        }
 </script>
 
     <!-- GEOPOLITICAL WAR & US-IRAN MISSILE IMPACT MODAL -->
@@ -11655,5 +12069,77 @@ async def market_lab_research_endpoint(symbol: str = "HAL", fresh: int = 0):
     try:
         universe = get_universe_pro_data()
         return ml_research_note(symbol=symbol, universe=universe, fresh=(fresh == 1))
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+# =====================================================================
+# 🦋 HARMONIC PATTERN FINDER API ROUTES (Standalone / Non-Disruptive)
+# =====================================================================
+@app.get("/api/harmonic/scan")
+async def harmonic_scan_endpoint(tf: str = "1d", pattern: str = "ALL", force: int = 0):
+    try:
+        universe = get_universe_pro_data()
+        return hf_scan_universe(
+            universe,
+            tf=tf,
+            pattern_filter=pattern,
+            resolve_option_fn=resolve_stock_option_contract,
+            nifty_opt_fn=get_nifty_option_quote,
+            force=(force == 1),
+        )
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/harmonic/inspect")
+async def harmonic_inspect_endpoint(symbol: str = "NIFTY", tf: str = "1d"):
+    try:
+        return hf_inspect_symbol(symbol=symbol, tf=tf)
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/harmonic/dispatch-telegram")
+async def harmonic_dispatch_telegram_endpoint(request: Request):
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    token = data.get("bot_token") or DEFAULT_TG_TOKEN
+    chat_id = data.get("chat_id") or DEFAULT_TG_CHAT_ID
+    tf = data.get("tf") or "1d"
+    if not token or not chat_id:
+        return {"status": "error", "message": "Telegram credentials not configured."}
+
+    try:
+        universe = get_universe_pro_data()
+        res = hf_scan_universe(
+            universe,
+            tf=tf,
+            pattern_filter="ALL",
+            resolve_option_fn=resolve_stock_option_contract,
+            nifty_opt_fn=get_nifty_option_quote,
+        )
+        picks = (res.get("patterns") or [])[:6]
+        lines = [f"🦋 <b>HARMONIC FINDER ALERT ({tf.upper()} Institutional)</b>\n"]
+        for h in picks:
+            em = "🟢" if h["direction"] == "BULLISH" else "🔴"
+            hb = "🦇 " if h["pattern"] == "Half Bat" else ""
+            lines.append(
+                f"{em} <b>{h['symbol']}</b> — {hb}<b>{h['pattern']}</b> ({h['status']})\n"
+                f"   CMP: ₹{h['cmp']} • PRZ: ₹{h['prz_lo']}-{h['prz_hi']}\n"
+                f"   SL: ₹{h['sl']} • T1: ₹{h['t1']} • T2: ₹{h['t2']} (1:{h['rr']})\n"
+                f"   Score: {h['inst_score']}/100 ({h['accuracy']}% Fib)"
+                + (f"\n   ⚡ {h['option_contract']}" if h.get("option_contract") else "")
+            )
+        if not picks:
+            lines.append(f"No high-conviction active harmonic setups right now on {tf}.")
+        msg = "\n\n".join(lines)
+        tg_url = f"https://api.telegram.org/bot{token}/sendMessage"
+        resp = requests.post(tg_url, json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"}, timeout=10)
+        if resp.status_code == 200:
+            return {"status": "success", "message": f"Dispatched {len(picks)} harmonic setups!"}
+        return {"status": "error", "message": f"Telegram API error {resp.status_code}: {resp.text}"}
     except Exception as e:
         return {"status": "error", "message": str(e)}
