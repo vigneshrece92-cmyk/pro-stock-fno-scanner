@@ -32,6 +32,10 @@ try:
         scan_harmonic_universe as hf_scan_universe,
         inspect_symbol_harmonics as hf_inspect_symbol,
     )
+    from api.bb_squeeze import (
+        scan_bb_squeeze_universe as bb_scan_universe,
+        inspect_bb_squeeze_chart as bb_inspect_chart,
+    )
 except Exception:
     from order_flow import build_order_flow_payload
     from market_data import (
@@ -51,6 +55,10 @@ except Exception:
     from harmonic_finder import (
         scan_harmonic_universe as hf_scan_universe,
         inspect_symbol_harmonics as hf_inspect_symbol,
+    )
+    from bb_squeeze import (
+        scan_bb_squeeze_universe as bb_scan_universe,
+        inspect_bb_squeeze_chart as bb_inspect_chart,
     )
 
 app = FastAPI(title="Vickyvaio Breakouts")
@@ -1105,6 +1113,9 @@ HTML_PAGE = """<!DOCTYPE html>
             </button>
             <button onclick="switchMainTab('harmonic_finder')" id="tabBtn_harmonic_finder" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-fuchsia-300 hover:text-white hover:bg-slate-800/80 border border-fuchsia-500/30 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="triangle" class="w-4 h-4 text-fuchsia-400"></i> 🦋 Harmonic Finder
+            </button>
+            <button onclick="switchMainTab('bb_squeeze')" id="tabBtn_bb_squeeze" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-yellow-300 hover:text-white hover:bg-slate-800/80 border border-yellow-500/30 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="zap" class="w-4 h-4 text-yellow-400"></i> 💥 BB Squeeze
             </button>
             <button onclick="switchMainTab('risk_desk')" id="tabBtn_risk_desk" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/20 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="calculator" class="w-4 h-4 text-cyan-400"></i> 📐 Risk Desk &amp; Trade Log
@@ -3706,6 +3717,87 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
 
         </div><!-- END view_harmonic_finder -->
+
+        <!-- TAB: 💥 BOLLINGER SQUEEZE (20, 2) BREAKOUT & YELLOW COIL SCANNER -->
+        <div id="view_bb_squeeze" class="tab-view hidden space-y-6">
+
+            <!-- Header Banner -->
+            <div class="glass-card rounded-2xl p-6 border border-yellow-500/30 bg-gradient-to-r from-slate-950 via-slate-900 to-yellow-950/25 shadow-2xl space-y-4">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 mb-2 flex-wrap">
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-yellow-500/20 text-yellow-300 border border-yellow-500/40">BOLLINGER BANDS (20, 2) • CONFIRMED EOD ENGINE</span>
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" id="bbClosedMeta">Last Confirmed Close: --</span>
+                        </div>
+                        <h2 class="text-2xl font-black text-white">💥 Bollinger Band Squeeze Breakouts &amp; Tight Coils (218 F&amp;O + Nifty)</h2>
+                        <p class="text-xs text-slate-400 mt-1">Separates <b>Confirmed Squeeze Breakouts</b> (buy on retest) from <b>Tight 0th-Percentile Coils</b> (Yellow Box — wait for confirmed close outside Band, do NOT buy prematurely). Automatically locks to closed candles during live sessions.</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <input type="text" id="bbSearchInput" onkeyup="renderBbSqueeze()" placeholder="Filter stock..." class="w-36 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white uppercase focus:outline-none focus:border-yellow-400">
+                        <button onclick="setBbTf('1d')" id="bbTfBtn_1d" class="bb-tf-btn px-3 py-2 rounded-xl text-xs font-black bg-yellow-500 text-black">📅 Daily EOD</button>
+                        <button onclick="setBbTf('1h')" id="bbTfBtn_1h" class="bb-tf-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">⏱️ 1H Swing</button>
+                        <button onclick="loadBbSqueeze(true)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 active:scale-95">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="bbRefreshIcon"></i> Scan 220 Stocks
+                        </button>
+                        <button onclick="dispatchBbTelegram()" class="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs rounded-xl transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 active:scale-95">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i> Push to Telegram
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI Bucket Switcher Strip -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div onclick="setBbBucket('breakouts')" class="glass-card p-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 cursor-pointer hover:brightness-110 transition-all">
+                    <div class="text-[11px] text-emerald-300 font-bold uppercase">🚀 Fresh Squeeze Breakouts</div>
+                    <div class="text-2xl font-black text-white mt-1" id="bbStatBo">--</div>
+                    <div class="text-[10px] text-slate-400">Coiled -> Closed ABOVE Upper Band (Buy Retest)</div>
+                </div>
+                <div onclick="setBbBucket('squeezes')" class="glass-card p-4 rounded-2xl border border-yellow-500/40 bg-yellow-500/10 cursor-pointer hover:brightness-110 transition-all">
+                    <div class="text-[11px] text-yellow-300 font-bold uppercase">🟨 Tightest 6M Coils (Wait)</div>
+                    <div class="text-2xl font-black text-yellow-300 mt-1" id="bbStatSq">--</div>
+                    <div class="text-[10px] text-slate-400">0–15th Percentile BW (DO NOT BUY — Set Alerts)</div>
+                </div>
+                <div onclick="setBbBucket('breakdowns')" class="glass-card p-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 cursor-pointer hover:brightness-110 transition-all">
+                    <div class="text-[11px] text-rose-300 font-bold uppercase">🩸 Fresh Squeeze Breakdowns</div>
+                    <div class="text-2xl font-black text-rose-400 mt-1" id="bbStatBd">--</div>
+                    <div class="text-[10px] text-slate-400">Coiled -> Closed BELOW Lower Band (Short Retest)</div>
+                </div>
+                <div class="glass-card p-4 rounded-2xl border border-slate-800">
+                    <div class="text-[11px] text-sky-300 font-bold uppercase">⚡ High-RVOL Confirmations</div>
+                    <div class="text-2xl font-black text-white mt-1" id="bbStatStrong">--</div>
+                    <div class="text-[10px] text-slate-400" id="bbStatMeta">Breakouts with Volume ≥ 1.5x</div>
+                </div>
+            </div>
+
+            <!-- Interactive Lightweight Charts BB(20, 2) + Yellow Squeeze Box Visualizer -->
+            <div class="glass-card rounded-2xl p-5 border border-yellow-500/30 bg-slate-950/80 space-y-3" id="bbChartPanel">
+                <div class="flex justify-between items-center flex-wrap gap-2">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-sm font-black text-white" id="bbChartTitle">💥 Bollinger (20, 2) Squeeze &amp; Breakout Chart</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-yellow-500/20 text-yellow-300 border border-yellow-500/30" id="bbChartBadge">Click any stock below to inspect</span>
+                        </div>
+                        <div class="text-[11px] text-slate-400 mt-0.5 font-mono" id="bbChartMeta">Upper Band (Green) • 20 SMA (Amber) • Lower Band (Rose) • Yellow Shaded Coil Zone (BW ≤ 18th pctile)</div>
+                    </div>
+                </div>
+                <div id="bbLwcWrap" style="position:relative;height:380px;border:1px solid #1e293b;border-radius:12px;background:#090d16;overflow:hidden;">
+                    <div id="bbLwcContainer" style="width:100%;height:100%;"></div>
+                    <canvas id="bbOverlayCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
+                </div>
+            </div>
+
+            <!-- Category Sub-Tabs & Output Cards -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="setBbBucket('breakouts')" id="bbBktBtn_breakouts" class="bb-bkt-btn px-4 py-2 rounded-xl text-xs font-black bg-emerald-500 text-black">🚀 1. Fresh Breakouts (Buy on Retest)</button>
+                <button onclick="setBbBucket('squeezes')" id="bbBktBtn_squeezes" class="bb-bkt-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-yellow-300 border border-yellow-500/30">🟨 2. Tight Squeeze Coils (DO NOT BUY NOW)</button>
+                <button onclick="setBbBucket('breakdowns')" id="bbBktBtn_breakdowns" class="bb-bkt-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-rose-300 border border-rose-500/30">🩸 3. Fresh Breakdowns (Short on Retest)</button>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="bbCardsGrid">
+                <div class="lg:col-span-2 p-10 text-center text-slate-400 text-xs">Loading Bollinger Squeeze (20, 2) scan across 220 stocks...</div>
+            </div>
+
+        </div><!-- END view_bb_squeeze -->
 
         <!-- TAB 9: 📐 INSTITUTIONAL POSITION SIZER & LIVE TRADE TRACKER -->
         <div id="view_risk_desk" class="tab-view hidden space-y-6">
@@ -6426,7 +6518,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
             currentActiveTab = tabId;
             
             // 1. Update button styling
-            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'market_lab', 'harmonic_finder', 'risk_desk', 'catalysts'];
+            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'market_lab', 'harmonic_finder', 'bb_squeeze', 'risk_desk', 'catalysts'];
             allBtns.forEach(id => {
                 const btn = document.getElementById(`tabBtn_${id}`);
                 const view = document.getElementById(`view_${id}`);
@@ -6481,6 +6573,8 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 loadMarketLab();
             } else if (tabId === 'harmonic_finder') {
                 loadHarmonicFinder();
+            } else if (tabId === 'bb_squeeze') {
+                loadBbSqueeze();
             }
 
             if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -9970,6 +10064,254 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 showToast('❌ Network error dispatching harmonic alerts.');
             }
         }
+
+        // =========================================================================
+        // 💥 BOLLINGER BAND SQUEEZE (20, 2) CONTROLLER & LIGHTWEIGHT CHARTS
+        // =========================================================================
+        let fullBbData = null;
+        let currentBbTf = '1d';
+        let currentBbBucket = 'breakouts';
+        let bbLwcChart = null;
+        let bbCandleSeries = null;
+        let bbUbSeries = null;
+        let bbSmaSeries = null;
+        let bbLbSeries = null;
+        let bbInspectData = null;
+        let bbOvRunning = false;
+
+        function setBbTf(tf) {
+            currentBbTf = tf;
+            document.querySelectorAll('.bb-tf-btn').forEach(b => {
+                b.className = 'bb-tf-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800';
+            });
+            const el = document.getElementById('bbTfBtn_' + tf);
+            if (el) el.className = 'bb-tf-btn px-3 py-2 rounded-xl text-xs font-black bg-yellow-500 text-black';
+            loadBbSqueeze(false);
+        }
+
+        function setBbBucket(bkt) {
+            currentBbBucket = bkt;
+            const styles = {
+                breakouts: 'bg-emerald-500 text-black',
+                squeezes: 'bg-yellow-400 text-black',
+                breakdowns: 'bg-rose-500 text-white'
+            };
+            ['breakouts', 'squeezes', 'breakdowns'].forEach(k => {
+                const btn = document.getElementById('bbBktBtn_' + k);
+                if (btn) btn.className = 'bb-bkt-btn px-4 py-2 rounded-xl text-xs ' + (k === bkt ? ('font-black ' + styles[k]) : 'font-bold bg-slate-900 text-slate-300 border border-slate-800');
+            });
+            renderBbSqueeze();
+        }
+
+        async function loadBbSqueeze(force = false) {
+            const icon = document.getElementById('bbRefreshIcon');
+            if (icon) icon.classList.add('animate-spin');
+            try {
+                const res = await fetch(`/api/bb-squeeze/scan?tf=${encodeURIComponent(currentBbTf)}&force=${force ? 1 : 0}&t=${Date.now()}`);
+                const json = await res.json();
+                if (json.status === 'success') {
+                    fullBbData = json;
+                    if (document.getElementById('bbClosedMeta')) document.getElementById('bbClosedMeta').innerText = `Confirmed Close: ${json.closed_date} (${json.tf.toUpperCase()}) • ${json.scanned} Stocks`;
+                    if (document.getElementById('bbStatBo')) document.getElementById('bbStatBo').innerText = json.counts?.breakouts ?? 0;
+                    if (document.getElementById('bbStatSq')) document.getElementById('bbStatSq').innerText = json.counts?.squeezes ?? 0;
+                    if (document.getElementById('bbStatBd')) document.getElementById('bbStatBd').innerText = json.counts?.breakdowns ?? 0;
+                    if (document.getElementById('bbStatStrong')) document.getElementById('bbStatStrong').innerText = json.counts?.strong_breakouts ?? 0;
+                    renderBbSqueeze();
+                    if (!bbInspectData) {
+                        const firstSym = (json.breakouts?.[0]?.symbol) || (json.squeezes?.[0]?.symbol) || 'ETERNAL';
+                        inspectBbChart(firstSym, currentBbTf);
+                    }
+                }
+            } catch (e) {
+                console.log('BB Squeeze scan error:', e);
+            } finally {
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        function renderBbSqueeze() {
+            if (!fullBbData) return;
+            const q = (document.getElementById('bbSearchInput')?.value || '').trim().toUpperCase();
+            const list = (fullBbData[currentBbBucket] || []).filter(x => !q || x.symbol.includes(q) || (x.company_name || '').toUpperCase().includes(q));
+            const grid = document.getElementById('bbCardsGrid');
+            if (!grid) return;
+            if (list.length === 0) {
+                grid.innerHTML = `<div class="lg:col-span-2 p-10 text-center text-slate-400 text-xs glass-card rounded-2xl border border-slate-800">No stocks found in this BB Squeeze category.</div>`;
+                return;
+            }
+            grid.innerHTML = list.map(x => {
+                const isSq = x.category === 'TIGHT_SQUEEZE';
+                const isBo = x.category === 'FRESH_BREAKOUT';
+                const borderCls = isSq ? 'border-yellow-500/40 bg-yellow-950/10' : (isBo ? 'border-emerald-500/35 bg-emerald-950/10' : 'border-rose-500/35 bg-rose-950/10');
+                const badgeCls = isSq ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40' : (isBo ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border-rose-500/40');
+                const noteTags = (x.notes || []).map(n => `<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] text-slate-300">• ${n}</span>`).join(' ');
+                const p = x.plan || {};
+
+                return `<div class="glass-card rounded-2xl p-5 border ${borderCls} space-y-3 hover:border-white/30 transition-all">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-lg font-black text-white">${x.symbol}</span>
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-black border ${badgeCls}">${p.action}</span>
+                                ${x.rvol >= 2.0 ? `<span class="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500/20 text-amber-300">🔥 ${x.rvol}x VOL</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${x.company_name} • ${x.sector} • Close ${x.closed_date}</div>
+                        </div>
+                        <div class="text-right font-mono">
+                            <div class="text-lg font-black text-white">₹${x.close} <span class="text-xs ${x.chg_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">(${x.chg_pct >= 0 ? '+' : ''}${x.chg_pct}%)</span></div>
+                            <div class="text-[10px] text-yellow-300 font-bold">BW ${x.bw}% (${x.bw_pctile}th pctile) • RSI ${x.rsi}</div>
+                        </div>
+                    </div>
+
+                    ${isSq ? `
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono bg-slate-900/90 p-3 rounded-xl border border-yellow-500/25">
+                        <div><span class="text-[9px] text-emerald-400 block">BUY ONLY ABOVE</span><b class="text-emerald-300">&gt; ₹${p.trig_bull}</b></div>
+                        <div><span class="text-[9px] text-rose-400 block">SELL ONLY BELOW</span><b class="text-rose-300">&lt; ₹${p.trig_bear}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">IF BUY T1 / T2</span><b class="text-white">₹${p.t1} / ₹${p.t2}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">IF SELL TARGET</span><b class="text-rose-300">₹${p.bear_t1}</b></div>
+                    </div>` : `
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono bg-slate-900/90 p-3 rounded-xl border border-slate-800">
+                        <div><span class="text-[9px] text-slate-500 block">RETEST ZONE</span><b class="text-amber-300">${p.entry_zone}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">STOP LOSS</span><b class="text-rose-400">₹${p.sl}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">TARGET 1 / 2</span><b class="text-emerald-400">₹${p.t1} / ₹${p.t2}</b></div>
+                        <div><span class="text-[9px] text-slate-500 block">UPPER / 20 SMA</span><b class="text-cyan-300">₹${x.ub} / ₹${x.sma20}</b></div>
+                    </div>`}
+
+                    <div class="flex flex-wrap gap-1.5">${noteTags}</div>
+                    ${x.option_contract ? `<div class="text-[11px] font-mono px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-sky-300">⚡ Option Play: <b>${x.option_contract}</b></div>` : ''}
+
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
+                        <span class="text-[10px] font-mono text-slate-400">Prior 10D Min BW: <b>${x.min_prev_bw}%</b> • RVOL: <b>${x.rvol}x</b></span>
+                        <button onclick="inspectBbChart('${x.symbol}','${x.tf}');document.getElementById('bbChartPanel').scrollIntoView({behavior:'smooth',block:'center'})" class="px-3.5 py-1.5 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-black font-black text-xs active:scale-95">📈 Plot BB(20,2) Chart</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        async function inspectBbChart(sym, tf = '1d') {
+            const clean = (sym || 'ETERNAL').toUpperCase().trim();
+            const titleEl = document.getElementById('bbChartTitle');
+            const badgeEl = document.getElementById('bbChartBadge');
+            const metaEl = document.getElementById('bbChartMeta');
+            if (titleEl) titleEl.innerText = `Loading Bollinger (20, 2) Chart for ${clean} (${tf})...`;
+
+            try {
+                const res = await fetch(`/api/bb-squeeze/inspect?symbol=${encodeURIComponent(clean)}&tf=${encodeURIComponent(tf)}&t=${Date.now()}`);
+                const d = await res.json();
+                if (d.status !== 'success' || !d.candles || !d.candles.length) return;
+                bbInspectData = d;
+
+                const cur = d.current || {}, an = d.analysis;
+                if (titleEl) titleEl.innerText = `💥 ${clean} • Close ₹${d.cmp} • Bollinger Bands (20, 2) [${tf.toUpperCase()}]`;
+                if (badgeEl) {
+                    badgeEl.innerText = an ? `${an.category.replace('_', ' ')} • BW ${cur.bw}% (${cur.bw_pctile}th pctile)` : `BW ${cur.bw}% (${cur.bw_pctile}th pctile)`;
+                }
+                if (metaEl && cur) {
+                    metaEl.innerText = `Upper Band: ₹${cur.ub} • 20 SMA: ₹${cur.sma} • Lower Band: ₹${cur.lb}` + (an?.plan ? ` • ${an.plan.action}: ${an.plan.entry_zone} • SL ₹${an.plan.sl} • T1 ₹${an.plan.t1} • T2 ₹${an.plan.t2}` : '');
+                }
+
+                const cont = document.getElementById('bbLwcContainer');
+                if (!bbLwcChart && window.LightweightCharts && cont) {
+                    bbLwcChart = LightweightCharts.createChart(cont, {
+                        layout: { background: { color: '#090d16' }, textColor: '#94a3b8', fontFamily: 'JetBrains Mono', fontSize: 11 },
+                        grid: { vertLines: { color: '#131b2e' }, horzLines: { color: '#131b2e' } },
+                        timeScale: { timeVisible: true, borderColor: '#1e293b', rightOffset: 10 },
+                        rightPriceScale: { borderColor: '#1e293b' },
+                        crosshair: { mode: 0 },
+                    });
+                    bbCandleSeries = bbLwcChart.addCandlestickSeries({ upColor: '#10b981', downColor: '#f43f5e', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#f43f5e' });
+                    bbUbSeries = bbLwcChart.addLineSeries({ color: '#10b981', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+                    bbSmaSeries = bbLwcChart.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+                    bbLbSeries = bbLwcChart.addLineSeries({ color: '#f43f5e', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+                    new ResizeObserver(() => {
+                        if (bbLwcChart && cont.clientWidth) bbLwcChart.applyOptions({ width: cont.clientWidth, height: cont.clientHeight });
+                    }).observe(cont);
+                }
+
+                if (bbCandleSeries) {
+                    bbCandleSeries.setData(d.candles.map(({ volume, ...c }) => c));
+                    bbUbSeries.setData((d.bb || []).map(r => ({ time: r.time, value: r.ub })));
+                    bbSmaSeries.setData((d.bb || []).map(r => ({ time: r.time, value: r.sma })));
+                    bbLbSeries.setData((d.bb || []).map(r => ({ time: r.time, value: r.lb })));
+                    bbLwcChart.timeScale().fitContent();
+                }
+
+                if (!bbOvRunning) { bbOvRunning = true; requestAnimationFrame(drawBbOverlayCanvas); }
+            } catch (e) {
+                console.log('BB inspect error:', e);
+            }
+        }
+
+        function drawBbOverlayCanvas() {
+            const cv = document.getElementById('bbOverlayCanvas');
+            const wrap = document.getElementById('bbLwcWrap');
+            const tabVis = currentActiveTab === 'bb_squeeze';
+            if (cv && wrap && tabVis && bbInspectData && bbLwcChart && bbCandleSeries) {
+                const dpr = window.devicePixelRatio || 1, W = wrap.clientWidth, Hh = wrap.clientHeight;
+                if (cv.width !== W * dpr || cv.height !== Hh * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; }
+                const x = cv.getContext('2d');
+                x.setTransform(dpr, 0, 0, dpr, 0, 0);
+                x.clearRect(0, 0, W, Hh);
+
+                const ts = bbLwcChart.timeScale(), pw = ts.width();
+                x.save(); x.beginPath(); x.rect(0, 0, pw, Hh - 24); x.clip();
+
+                // Yellow highlight background columns on Squeeze coil bars (bw_pctile <= 18)
+                const bbRows = bbInspectData.bb || [];
+                const barW = Math.max(3, pw / Math.max(bbInspectData.candles.length, 30));
+                bbRows.forEach(r => {
+                    if (r.bw_pctile <= 18.0) {
+                        const cx = ts.timeToCoordinate(r.time);
+                        const y1 = bbCandleSeries.priceToCoordinate(r.ub);
+                        const y2 = bbCandleSeries.priceToCoordinate(r.lb);
+                        if (cx != null && y1 != null && y2 != null) {
+                            x.fillStyle = 'rgba(234, 179, 8, 0.14)';
+                            x.fillRect(cx - barW / 2, Math.min(y1, y2), barW + 1, Math.abs(y2 - y1));
+                        }
+                    }
+                });
+
+                // Draw Entry Trigger / SL / T1 / T2 dashed levels on right side
+                const an = bbInspectData.analysis;
+                if (an?.plan) {
+                    const p = an.plan;
+                    const lines = an.category === 'TIGHT_SQUEEZE'
+                        ? [[p.trig_bull, '#10b981', `BUY > ₹${p.trig_bull}`], [p.trig_bear, '#f43f5e', `SELL < ₹${p.trig_bear}`], [p.t1, '#38bdf8', `IF BUY T1 ₹${p.t1}`]]
+                        : [[p.sl, '#f43f5e', `SL ₹${p.sl}`], [p.t1, '#34d399', `T1 ₹${p.t1}`], [p.t2, '#10b981', `T2 ₹${p.t2}`]];
+                    lines.forEach(([px, col, lbl]) => {
+                        if (!px) return;
+                        const yy = bbCandleSeries.priceToCoordinate(px); if (yy == null) return;
+                        x.setLineDash([5, 4]); x.strokeStyle = col; x.lineWidth = 1.2;
+                        x.beginPath(); x.moveTo(pw * 0.55, yy); x.lineTo(pw, yy); x.stroke(); x.setLineDash([]);
+                        x.font = '700 10px JetBrains Mono'; x.fillStyle = col; x.fillText(lbl, pw * 0.56, yy - 4);
+                    });
+                }
+                x.restore();
+            }
+            if (tabVis) requestAnimationFrame(drawBbOverlayCanvas);
+            else bbOvRunning = false;
+        }
+
+        async function dispatchBbTelegram() {
+            const creds = getTelegramCreds();
+            if (!creds.token || !creds.chatId) {
+                openTelegramModal();
+                showToast('⚠️ Configure Telegram credentials first.');
+                return;
+            }
+            try {
+                const res = await fetch('/api/bb-squeeze/dispatch-telegram', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ bot_token: creds.token, chat_id: creds.chatId, tf: currentBbTf })
+                });
+                const json = await res.json();
+                if (json.status === 'success') showToast('✅ Bollinger Squeeze setups pushed to Telegram!');
+                else showToast('❌ Telegram Error: ' + (json.message || 'Unknown error'));
+            } catch (e) {
+                showToast('❌ Network error dispatching BB Squeeze alerts.');
+            }
+        }
 </script>
 
     <!-- GEOPOLITICAL WAR & US-IRAN MISSILE IMPACT MODAL -->
@@ -12143,6 +12485,85 @@ async def harmonic_dispatch_telegram_endpoint(request: Request):
         resp = requests.post(tg_url, json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"}, timeout=10)
         if resp.status_code == 200:
             return {"status": "success", "message": f"Dispatched {len(picks)} harmonic setups!"}
+        return {"status": "error", "message": f"Telegram API error {resp.status_code}: {resp.text}"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+# =====================================================================
+# 💥 BOLLINGER SQUEEZE (20, 2) API ROUTES (Standalone / Non-Disruptive)
+# =====================================================================
+@app.get("/api/bb-squeeze/scan")
+async def bb_squeeze_scan_endpoint(tf: str = "1d", force: int = 0):
+    try:
+        universe = get_universe_pro_data()
+        return bb_scan_universe(
+            universe,
+            tf=tf,
+            resolve_option_fn=resolve_stock_option_contract,
+            nifty_opt_fn=get_nifty_option_quote,
+            force=(force == 1),
+        )
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/bb-squeeze/inspect")
+async def bb_squeeze_inspect_endpoint(symbol: str = "ETERNAL", tf: str = "1d"):
+    try:
+        universe = get_universe_pro_data()
+        sym = symbol.upper().strip()
+        meta_u = next((x for x in universe if x.get("symbol") == sym), None)
+        return bb_inspect_chart(symbol=sym, tf=tf, meta_u=meta_u)
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/bb-squeeze/dispatch-telegram")
+async def bb_squeeze_dispatch_telegram_endpoint(request: Request):
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    token = data.get("bot_token") or DEFAULT_TG_TOKEN
+    chat_id = data.get("chat_id") or DEFAULT_TG_CHAT_ID
+    tf = data.get("tf") or "1d"
+    if not token or not chat_id:
+        return {"status": "error", "message": "Telegram credentials not configured."}
+
+    try:
+        universe = get_universe_pro_data()
+        res = bb_scan_universe(
+            universe,
+            tf=tf,
+            resolve_option_fn=resolve_stock_option_contract,
+            nifty_opt_fn=get_nifty_option_quote,
+        )
+        bos = (res.get("breakouts") or [])[:4]
+        sqs = (res.get("squeezes") or [])[:4]
+        lines = [f"💥 <b>BOLLINGER (20,2) SQUEEZE ALERT ({res.get('closed_date')} Close)</b>\n"]
+        if bos:
+            lines.append("<b>🚀 FRESH BREAKOUTS (BUY ON RETEST):</b>")
+            for b in bos:
+                p = b["plan"]
+                lines.append(
+                    f"🟢 <b>{b['symbol']}</b> ₹{b['close']} ({b['chg_pct']:+}%) • Vol {b['rvol']}x • RSI {b['rsi']}\n"
+                    f"   Retest: {p['entry_zone']} | SL ₹{p['sl']} | T1 ₹{p['t1']} | T2 ₹{p['t2']}"
+                    + (f"\n   ⚡ {b['option_contract']}" if b.get("option_contract") else "")
+                )
+        if sqs:
+            lines.append("\n<b>🟨 TIGHT SQUEEZES (DO NOT BUY — SET ALERTS):</b>")
+            for s in sqs:
+                p = s["plan"]
+                lines.append(
+                    f"🟡 <b>{s['symbol']}</b> ₹{s['close']} • BW {s['bw']}% ({s['bw_pctile']}th pctile)\n"
+                    f"   Buy ONLY > ₹{p['trig_bull']} | Sell ONLY < ₹{p['trig_bear']}"
+                )
+        msg = "\n".join(lines)
+        tg_url = f"https://api.telegram.org/bot{token}/sendMessage"
+        resp = requests.post(tg_url, json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"}, timeout=10)
+        if resp.status_code == 200:
+            return {"status": "success", "message": "Dispatched BB Squeeze alerts!"}
         return {"status": "error", "message": f"Telegram API error {resp.status_code}: {resp.text}"}
     except Exception as e:
         return {"status": "error", "message": str(e)}
