@@ -10256,11 +10256,11 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 const ts = bbLwcChart.timeScale(), pw = ts.width();
                 x.save(); x.beginPath(); x.rect(0, 0, pw, Hh - 24); x.clip();
 
-                // Yellow highlight background columns on Squeeze coil bars (bw_pctile <= 18)
+                // Yellow highlight background columns on true Squeeze coil bars (bw_pctile <= 18 and tight bw <= 12%)
                 const bbRows = bbInspectData.bb || [];
                 const barW = Math.max(3, pw / Math.max(bbInspectData.candles.length, 30));
                 bbRows.forEach(r => {
-                    if (r.bw_pctile <= 18.0) {
+                    if (r.bw_pctile <= 18.0 && r.bw <= 12.0) {
                         const cx = ts.timeToCoordinate(r.time);
                         const y1 = bbCandleSeries.priceToCoordinate(r.ub);
                         const y2 = bbCandleSeries.priceToCoordinate(r.lb);

@@ -112,7 +112,7 @@ def compute_bb_series(bars: List[Dict[str, Any]], period: int = 20, mult: float 
         lb = sma - mult * sd
         bw = ((ub - lb) / max(sma, 1e-6)) * 100.0
         bws.append(bw)
-        pct_rank = round((sum(1 for w in bws[:-1] if w <= bw) / max(len(bws) - 1, 1)) * 100.0, 1) if len(bws) > 5 else 50.0
+        pct_rank = round((sum(1 for w in bws[:-1] if w <= bw) / max(len(bws) - 1, 1)) * 100.0, 1) if len(bws) >= 40 else 50.0
         out.append({
             "idx": i,
             "time": bars[i]["time"],
@@ -203,11 +203,14 @@ def _analyze_stock_bb(
             notes.append("Strongest Institutional Impulse + Volume Surge")
         elif rvol < 1.2:
             notes.append("Low-Volume Breakout (Wait for Follow-Through)")
+        pct_off_high = round(((close_px - high_6m) / max(high_6m, 1.0)) * 100.0, 1)
         if near_52w:
-            notes.append("New 6M/52W High")
+            notes.append("🏆 Blue-Sky 6M/52W High Stage-2")
+        elif pct_off_high <= -12.0:
+            notes.append(f"⚠️ Turnaround ({pct_off_high}% off 6M High ₹{round(high_6m)}) — Watch Overhead Supply")
         if oi_chg >= 5.0:
             notes.append(f"OI +{oi_chg}%")
-        score = 62 + (14 if rvol >= 2.0 else (7 if rvol >= 1.3 else -6)) + (8 if min_prev_pctile <= 15 else 3) + (8 if chg_pct >= 2.5 else 0) + (6 if near_52w else 0)
+        score = 62 + (14 if rvol >= 2.0 else (7 if rvol >= 1.3 else -6)) + (8 if min_prev_pctile <= 15 else 3) + (8 if chg_pct >= 2.5 else 0) + (8 if near_52w else (-6 if pct_off_high <= -15.0 else 0))
 
         plan = {
             "action": "BUY ON RETEST",
