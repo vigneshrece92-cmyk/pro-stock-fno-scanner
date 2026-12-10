@@ -84,7 +84,7 @@ def _fetch_bars(sess: requests.Session, y_sym: str, interval: str = "1d", rng: s
 
 
 def _split_confirmed_bars(bars: List[Dict[str, Any]], tf: str) -> tuple:
-    """Separate last bar if market is currently open in IST so unclosed intraday moves don't fake closed BB signals."""
+    """Separate last bar if it is currently still forming in live market hours so unclosed spikes don't fake closed signals."""
     if len(bars) < 30:
         return bars, None
     ist_now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=5, minutes=30)
@@ -92,8 +92,15 @@ def _split_confirmed_bars(bars: List[Dict[str, Any]], tf: str) -> tuple:
     ist_min = ist_now.hour * 60 + ist_now.minute
     last_dt = datetime.datetime.fromtimestamp(bars[-1]["time"], tz=datetime.timezone.utc) + datetime.timedelta(hours=5, minutes=30)
     is_live_session = (ist_now.weekday() < 5) and (555 <= ist_min < 932)
-    if tf == "1d" and is_live_session and last_dt.strftime("%Y-%m-%d") == ist_date:
+    if not is_live_session:
+        return bars, None
+    if tf == "1d" and last_dt.strftime("%Y-%m-%d") == ist_date:
         return bars[:-1], bars[-1]
+    if tf in ("15m", "1h"):
+        age_sec = time.time() - bars[-1]["time"]
+        bar_len = 900 if tf == "15m" else 3600
+        if 0 <= age_sec < (bar_len - 45):
+            return bars[:-1], bars[-1]
     return bars, None
 
 
@@ -178,7 +185,7 @@ def _analyze_stock_bb(
     # 1. FRESH_BREAKOUT: Was in squeeze recently (min_prev_pctile <= 28 OR prev closed <= UB) & closed ABOVE UB today/within 2 bars
     # 2. FRESH_BREAKDOWN: Was in squeeze recently & closed BELOW LB
     # 3. TIGHT_SQUEEZE: Still inside [LB, UB] & bw_pctile <= 16.0
-    was_coiled = (min_prev_pctile <= 32.0 or min_prev_bw <= 7.5)
+    was_coiled = (min_prev_pctile <= 32.0) or (tf == "1d" and min_prev_bw <= 7.5)
     broke_up = close_px > ub and (prev_b["close"] <= bb_rows[-2]["ub"] or conf_bars[-3]["close"] <= bb_rows[-3]["ub"])
     broke_dn = close_px < lb and (prev_b["close"] >= bb_rows[-2]["lb"] or conf_bars[-3]["close"] >= bb_rows[-3]["lb"])
 
@@ -343,10 +350,15 @@ def scan_bb_squeeze_universe(
 ) -> Dict[str, Any]:
     """
     Parallel Bollinger Bands (20, 2) Scan across all 218 NSE F&O stocks + NIFTY/BANKNIFTY.
-    Returns confirmed Fresh Breakouts, Fresh Breakdowns & Tightest 6M Squeezes.
+    Supports tf in {'15m', '1h', '1d'}. Returns confirmed Fresh Breakouts, Fresh Breakdowns & Tightest Squeezes.
     """
-    tf_key = "1h" if tf == "1h" else "1d"
-    interval, rng, ttl = ("1h", "3mo", 180.0) if tf_key == "1h" else ("1d", "6mo", 300.0)
+    tf_map = {
+        "15m": ("15m", "5d", 75.0),
+        "1h": ("1h", "3mo", 180.0),
+        "1d": ("1d", "6mo", 300.0),
+    }
+    tf_key = tf if tf in tf_map else "1d"
+    interval, rng, ttl = tf_map[tf_key]
     now = time.time()
 
     cached = _BB_SCAN_CACHE.get(tf_key)
@@ -412,10 +424,11 @@ def scan_bb_squeeze_universe(
 
 
 def inspect_bb_squeeze_chart(symbol: str, tf: str = "1d", meta_u: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Return full 6M candlestick + BB(20, 2) UB/SMA/LB + Squeeze BandWidth % series for Lightweight Charts."""
+    """Return full candlestick + BB(20, 2) UB/SMA/LB + Squeeze BandWidth % series for Lightweight Charts."""
     sym = symbol.upper().strip().replace(".NS", "")
-    tf_key = "1h" if tf == "1h" else "1d"
-    interval, rng = ("1h", "3mo") if tf_key == "1h" else ("1d", "6mo")
+    tf_map = {"15m": ("15m", "5d"), "1h": ("1h", "3mo"), "1d": ("1d", "6mo")}
+    tf_key = tf if tf in tf_map else "1d"
+    interval, rng = tf_map[tf_key]
     ck = f"{sym}:{tf_key}"
     now = time.time()
     if ck in _BB_INSPECT_CACHE and now - _BB_INSPECT_CACHE[ck]["ts"] < 90.0:

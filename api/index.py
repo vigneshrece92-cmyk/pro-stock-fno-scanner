@@ -3736,6 +3736,7 @@ HTML_PAGE = """<!DOCTYPE html>
                         <input type="text" id="bbSearchInput" onkeyup="renderBbSqueeze()" placeholder="Filter stock..." class="w-36 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white uppercase focus:outline-none focus:border-yellow-400">
                         <button onclick="setBbTf('1d')" id="bbTfBtn_1d" class="bb-tf-btn px-3 py-2 rounded-xl text-xs font-black bg-yellow-500 text-black">📅 Daily EOD</button>
                         <button onclick="setBbTf('1h')" id="bbTfBtn_1h" class="bb-tf-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">⏱️ 1H Swing</button>
+                        <button onclick="setBbTf('15m')" id="bbTfBtn_15m" class="bb-tf-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">⚡ 15m Intraday</button>
                         <button onclick="loadBbSqueeze(true)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 active:scale-95">
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="bbRefreshIcon"></i> Scan 220 Stocks
                         </button>
@@ -10260,7 +10261,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 const bbRows = bbInspectData.bb || [];
                 const barW = Math.max(3, pw / Math.max(bbInspectData.candles.length, 30));
                 bbRows.forEach(r => {
-                    if (r.bw_pctile <= 18.0 && r.bw <= 12.0) {
+                    if (r.bw_pctile <= 18.0 && (currentBbTf !== '1d' || r.bw <= 12.0)) {
                         const cx = ts.timeToCoordinate(r.time);
                         const y1 = bbCandleSeries.priceToCoordinate(r.ub);
                         const y2 = bbCandleSeries.priceToCoordinate(r.lb);
@@ -12173,8 +12174,80 @@ async def telegram_trigger_scan_endpoint():
                         dispatched_list.append("CAS_315_BTST_SIGNAL")
             except Exception as e:
                 pass
+
+        # Automated Morning Bollinger Squeeze (20,2) + NIFTY/BANKNIFTY Index Coil Alert
+        if SERVERLESS_DISPATCHED_TODAY.get("bb_daily") != today_str:
+            try:
+                universe = get_universe_pro_data()
+                bb_1d = bb_scan_universe(universe, tf="1d", resolve_option_fn=resolve_stock_option_contract, nifty_opt_fn=get_nifty_option_quote)
+                bb_1h = bb_scan_universe(universe, tf="1h", resolve_option_fn=resolve_stock_option_contract, nifty_opt_fn=get_nifty_option_quote)
+                idx_notes = []
+                for sym_i in ("NIFTY", "BANKNIFTY"):
+                    for b_item in (bb_1h.get("breakouts", []) + bb_1h.get("breakdowns", []) + bb_1h.get("squeezes", [])):
+                        if b_item["symbol"] == sym_i:
+                            idx_notes.append(f"⚡ <b>{sym_i} 1H</b>: {b_item['category'].replace('_',' ')} ₹{b_item['close']} (BW {b_item['bw']}% | {b_item['plan']['entry_zone']})")
+                bos = (bb_1d.get("breakouts") or [])[:4]
+                sqs = (bb_1d.get("squeezes") or [])[:4]
+                if bos or sqs or idx_notes:
+                    lines = [f"💥 <b>AUTO DAILY BB (20,2) SQUEEZE &amp; NIFTY RADAR ({bb_1d.get('closed_date')})</b>\n"]
+                    if idx_notes:
+                        lines.extend(idx_notes)
+                        lines.append("")
+                    if bos:
+                        lines.append("<b>🚀 FRESH BREAKOUTS (BUY RETEST):</b>")
+                        for b in bos:
+                            p = b["plan"]
+                            lines.append(f"🟢 <b>{b['symbol']}</b> ₹{b['close']} ({b['chg_pct']:+}%) Vol {b['rvol']}x | Retest {p['entry_zone']} | SL ₹{p['sl']} | T2 ₹{p['t2']}")
+                    if sqs:
+                        lines.append("\n<b>🟨 TIGHT COILS (SET ALERTS — WAIT FOR CLOSE):</b>")
+                        for s in sqs:
+                            p = s["plan"]
+                            lines.append(f"🟡 <b>{s['symbol']}</b> BW {s['bw']}% ({s['bw_pctile']}th) • Buy &gt; ₹{p['trig_bull']} | Sell &lt; ₹{p['trig_bear']}")
+                    tg_url = f"https://api.telegram.org/bot{DEFAULT_TG_TOKEN}/sendMessage"
+                    r = requests.post(tg_url, json={"chat_id": str(DEFAULT_TG_CHAT_ID), "text": "\n".join(lines), "parse_mode": "HTML"}, timeout=7)
+                    if r.status_code == 200:
+                        SERVERLESS_DISPATCHED_TODAY["bb_daily"] = today_str
+                        dispatched_list.append("AUTO_BB_SQUEEZE")
+            except Exception:
+                pass
                     
         return {"status": "success", "dispatched_count": len(dispatched_list), "dispatched_symbols": dispatched_list}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/telegram/trigger-bb-squeeze")
+async def telegram_trigger_bb_squeeze_endpoint(tf: str = "15m", force: bool = False):
+    """Automated or on-demand Telegram dispatch for 15m/1H/1D Bollinger Squeeze + Index Coils."""
+    if not force and not is_live_market_hours_ist():
+        return {"status": "skipped", "message": "Market closed. Pass force=true to run outside market hours."}
+    try:
+        universe = get_universe_pro_data()
+        res = bb_scan_universe(universe, tf=tf, resolve_option_fn=resolve_stock_option_contract, nifty_opt_fn=get_nifty_option_quote, force=True)
+        bos = (res.get("breakouts") or [])[:5]
+        bds = (res.get("breakdowns") or [])[:3]
+        sqs = (res.get("squeezes") or [])[:5]
+        lines = [f"💥 <b>BB (20,2) SQUEEZE [{tf.upper()}] ({res.get('closed_date')} • {res.get('scanned')} Stocks)</b>\n"]
+        if bos:
+            lines.append("<b>🚀 BREAKOUTS:</b>")
+            for b in bos:
+                p = b["plan"]
+                lines.append(f"🟢 <b>{b['symbol']}</b> ₹{b['close']} ({b['chg_pct']:+}%) Vol {b['rvol']}x | SL ₹{p['sl']} | T2 ₹{p['t2']}")
+        if bds:
+            lines.append("\n<b>🩸 BREAKDOWNS:</b>")
+            for b in bds:
+                p = b["plan"]
+                lines.append(f"🔴 <b>{b['symbol']}</b> ₹{b['close']} ({b['chg_pct']:+}%) | SL ₹{p['sl']} | T2 ₹{p['t2']}")
+        if sqs:
+            lines.append("\n<b>🟨 COILS (SET ALERTS):</b>")
+            for s in sqs:
+                p = s["plan"]
+                lines.append(f"🟡 <b>{s['symbol']}</b> BW {s['bw']}% ({s['bw_pctile']}th) • Buy &gt; ₹{p['trig_bull']} | Sell &lt; ₹{p['trig_bear']}")
+        tg_url = f"https://api.telegram.org/bot{DEFAULT_TG_TOKEN}/sendMessage"
+        resp = requests.post(tg_url, json={"chat_id": str(DEFAULT_TG_CHAT_ID), "text": "\n".join(lines), "parse_mode": "HTML"}, timeout=8)
+        if resp.status_code == 200:
+            return {"status": "success", "tf": tf, "counts": res.get("counts")}
+        return {"status": "error", "message": resp.text}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
