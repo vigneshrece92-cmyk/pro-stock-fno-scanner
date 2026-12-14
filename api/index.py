@@ -1069,9 +1069,9 @@ HTML_PAGE = """<!DOCTYPE html>
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span id="autoSyncLabel">LIVE • Sync 60s</span>
                 </div>
-                <div id="tgAutoPill" title="Zero-Intervention Auto-Daily 218-Stock Rescan + Option Expiry Rollover + Cloud Signals (9:15 AM - 3:30 PM Mon-Fri)" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-[11px] font-mono text-sky-400 shadow-sm">
-                    <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-                    <span>🤖 Auto-Daily Sync Active</span>
+                <div id="tgAutoPill" title="Auto-Daily 218-Stock Rescan + Option Expiry Rollover Active • Automated Telegram Bot Alerts Paused (Manual Push Still Enabled)" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-[11px] font-mono text-slate-300 shadow-sm">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span>🤖 Auto-Sync On • TG Bot: OFF</span>
                 </div>
                 <button onclick="scanNow()" id="scanBtn" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-95">
                     <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="scanIcon"></i> Re-Scan Feed
@@ -4548,11 +4548,13 @@ HTML_PAGE = """<!DOCTYPE html>
                 const mins = istTime.getMinutes();
                 const secs = istTime.getSeconds();
                 
-                // At 15:15:00 IST sharp, trigger automatic closing auction scan & telegram dispatch
+                // At 15:15:00 IST sharp, trigger closing auction scan (only dispatch Telegram if explicitly toggled ON)
                 if (hrs === 15 && mins === 15 && secs === 0) {
                     scanNow(true);
-                    dispatchCasTelegram();
-                    showToast('🕒 3:15 PM Closing Trigger: CAS & BTST Alert Dispatched to Telegram!');
+                    if (telegramAutoAlertsEnabled) {
+                        dispatchCasTelegram();
+                        showToast('🕒 3:15 PM Closing Trigger: CAS & BTST Alert Dispatched to Telegram!');
+                    }
                 }
 
                 if (syncCountdown <= 0) {
@@ -10046,17 +10048,11 @@ Strategy: Institutional Two-Way Systematic Execution`;
         }
 
         async function dispatchHarmonicTelegram() {
-            const creds = getTelegramCreds();
-            if (!creds.token || !creds.chatId) {
-                openTelegramModal();
-                showToast('⚠️ Configure Telegram credentials first.');
-                return;
-            }
             try {
                 const res = await fetch('/api/harmonic/dispatch-telegram', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ bot_token: creds.token, chat_id: creds.chatId, tf: currentHfTf })
+                    body: JSON.stringify({ tf: currentHfTf })
                 });
                 const json = await res.json();
                 if (json.status === 'success') showToast('✅ Harmonic alerts pushed to Telegram!');
@@ -10294,17 +10290,11 @@ Strategy: Institutional Two-Way Systematic Execution`;
         }
 
         async function dispatchBbTelegram() {
-            const creds = getTelegramCreds();
-            if (!creds.token || !creds.chatId) {
-                openTelegramModal();
-                showToast('⚠️ Configure Telegram credentials first.');
-                return;
-            }
             try {
                 const res = await fetch('/api/bb-squeeze/dispatch-telegram', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ bot_token: creds.token, chat_id: creds.chatId, tf: currentBbTf })
+                    body: JSON.stringify({ tf: currentBbTf })
                 });
                 const json = await res.json();
                 if (json.status === 'success') showToast('✅ Bollinger Squeeze setups pushed to Telegram!');
@@ -12012,6 +12002,7 @@ async def webhook_alert_endpoint(request: Request):
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
+AUTO_TELEGRAM_BOT_ENABLED = False
 DEFAULT_TG_TOKEN = "7031852910:AAGkhuuDnuvAYY_llzuBryJQ_uAod9ekFk4"
 DEFAULT_TG_CHAT_ID = "927756502"
 
@@ -12045,9 +12036,15 @@ def is_live_market_hours_ist() -> bool:
     return (weekday < 5) and (555 <= ist_min <= 930)
 
 @app.get("/api/telegram/trigger-scan")
-async def telegram_trigger_scan_endpoint():
+async def telegram_trigger_scan_endpoint(force: bool = False):
     """Serverless cloud-native scan and auto-dispatch to Telegram without local PC"""
-    if not is_live_market_hours_ist():
+    if not force and not AUTO_TELEGRAM_BOT_ENABLED:
+        return {
+            "status": "paused",
+            "auto_telegram_bot_enabled": False,
+            "message": "Automated Telegram bot alerts are disabled (AUTO_TELEGRAM_BOT_ENABLED = False). Manual push buttons remain active."
+        }
+    if not force and not is_live_market_hours_ist():
         return {
             "status": "skipped",
             "message": "Market is currently closed. Automated signals run Monday-Friday 9:15 AM - 3:30 PM IST."
@@ -12219,6 +12216,12 @@ async def telegram_trigger_scan_endpoint():
 @app.get("/api/telegram/trigger-bb-squeeze")
 async def telegram_trigger_bb_squeeze_endpoint(tf: str = "15m", force: bool = False):
     """Automated or on-demand Telegram dispatch for 15m/1H/1D Bollinger Squeeze + Index Coils."""
+    if not force and not AUTO_TELEGRAM_BOT_ENABLED:
+        return {
+            "status": "paused",
+            "auto_telegram_bot_enabled": False,
+            "message": "Automated Telegram bot alerts are disabled (AUTO_TELEGRAM_BOT_ENABLED = False)."
+        }
     if not force and not is_live_market_hours_ist():
         return {"status": "skipped", "message": "Market closed. Pass force=true to run outside market hours."}
     try:
@@ -12253,6 +12256,12 @@ async def telegram_trigger_bb_squeeze_endpoint(tf: str = "15m", force: bool = Fa
 
 @app.get("/api/telegram/trigger-cas")
 async def telegram_trigger_cas_endpoint(force: bool = False):
+    if not force and not AUTO_TELEGRAM_BOT_ENABLED:
+        return {
+            "status": "paused",
+            "auto_telegram_bot_enabled": False,
+            "message": "Automated Telegram bot alerts are disabled (AUTO_TELEGRAM_BOT_ENABLED = False)."
+        }
     today_str = datetime.date.today().isoformat()
     if not force and SERVERLESS_DISPATCHED_TODAY.get("cas_dispatched") == today_str:
         return {"status": "skipped", "message": "CAS alert already dispatched today."}

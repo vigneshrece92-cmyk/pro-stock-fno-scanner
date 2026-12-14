@@ -365,8 +365,14 @@ def is_market_hours() -> bool:
     # Monday to Friday: 9:15 AM (555) to 3:30 PM (930)
     return (weekday < 5) and (555 <= ist_min <= 930)
 
+AUTO_TELEGRAM_BOT_ENABLED = False
+
+
 def main():
     force_scan = "--force" in sys.argv or os.getenv("FORCE_SCAN", "0") == "1"
+    if not force_scan and not AUTO_TELEGRAM_BOT_ENABLED:
+        logger.info("Automated Telegram bot is disabled (AUTO_TELEGRAM_BOT_ENABLED = False). Zero alerts sent.")
+        return
     if not force_scan and not is_market_hours():
         logger.info("Market is currently CLOSED (IST). Scanner standing down until next market session (Mon-Fri 9:15 AM - 3:30 PM IST). Zero alerts sent. Pass --force to run off-market cycle.")
         return
