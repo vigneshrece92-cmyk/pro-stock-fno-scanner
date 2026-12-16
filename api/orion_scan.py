@@ -259,7 +259,7 @@ def _analyze_stock_orion(
 
     latest_date = dates[-1]
     today_bars = by_day[latest_date]
-    if len(today_bars) < 2:
+    if len(today_bars) < 1:
         return None
 
     prior_dates = [d for d in dates[:-1] if len(by_day[d]) >= 5]
@@ -884,7 +884,7 @@ def get_orion_index_scanner(instrument: str = "NIFTY", nifty_opt_fn=None, force:
     scan_seq = session_bars[3:] if len(session_bars) > 4 else session_bars[1:]
     for i in range(len(scan_seq) - 1, -1, -1):
         b = scan_seq[i]
-        prev_b = scan_seq[i - 1] if i > 0 else session_bars[2]
+        prev_b = scan_seq[i - 1] if i > 0 else session_bars[min(2, len(session_bars) - 1)]
         if b["close"] < or_low and prev_b["close"] >= or_low:
             signal = {"side": "SHORT", "zone_name": "OR-low", "level": or_low, "bar": b, "idx": i}
             break

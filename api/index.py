@@ -4753,11 +4753,32 @@ HTML_PAGE = """<!DOCTYPE html>
                 const mins = istTime.getMinutes();
                 const secs = istTime.getSeconds();
                 
-                // At 09:16:05 and 09:17:05 IST, auto-run ORION 9:16-9:17 Morning Breakout Snap
-                if (hrs === 9 && (mins === 16 || mins === 17) && secs === 5) {
-                    if (typeof loadOrionScan === 'function') {
+                // Background-tab-safe auto-triggers at 09:16, 09:17, and 09:20 IST (NSE morning window Mon-Fri)
+                const dow = istTime.getDay();
+                const isWeekday = (dow >= 1 && dow <= 5);
+                const istMinsTotal = hrs * 60 + mins;
+                const istDayKey = `${istTime.getFullYear()}-${istTime.getMonth() + 1}-${istTime.getDate()}`;
+                if (isWeekday && hrs === 9 && (mins === 16 || mins === 17 || mins === 20) && secs >= 4) {
+                    const mKey = `${istDayKey}_${hrs}_${mins}`;
+                    if (window._orionLastMorningKey !== mKey && typeof loadOrionScan === 'function') {
+                        window._orionLastMorningKey = mKey;
                         loadOrionScan(true);
-                        showToast(`🔭 ORION ${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')} IST Morning Breakout Snap Locked!`);
+                        showToast(`🔭 ORION 09:${String(mins).padStart(2, '0')} IST Auto-Snap Triggered!`);
+                    }
+                }
+
+                // Live auto-refresh every 45s while viewing ORION tab during active market hours
+                if (currentActiveTab === 'orion_scan' && isWeekday) {
+                    const isMcxActive = (currentOrionInst === 'CRUDEOILM' || currentOrionInst === 'NATGASMINI') && (istMinsTotal >= 540 && istMinsTotal <= 1410);
+                    const isNseActive = (istMinsTotal >= 555 && istMinsTotal <= 932);
+                    if (isNseActive || isMcxActive) {
+                        window._orionLiveTick = (window._orionLiveTick || 0) + 1;
+                        if (window._orionLiveTick % 45 === 0 && typeof loadOrionIndex === 'function') {
+                            loadOrionIndex(currentOrionInst, true);
+                        }
+                        if (isNseActive && window._orionLiveTick % 90 === 0 && typeof loadOrionScan === 'function') {
+                            loadOrionScan(true);
+                        }
                     }
                 }
 
