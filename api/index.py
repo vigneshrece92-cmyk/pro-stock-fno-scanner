@@ -7,6 +7,7 @@ import threading
 import time
 import urllib.request
 import concurrent.futures
+from typing import Any, Dict
 import xml.etree.ElementTree as ET
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -13674,7 +13675,7 @@ async def bb_squeeze_dispatch_telegram_endpoint(request: Request):
 # =====================================================================
 # 🔭 ORION SCAN API ROUTES (09:16 Morning Leaders + 5m Index Scanner)
 # =====================================================================
-def _dispatch_orion_explosive_to_telegram(res: Dict[str, Any], force: bool = False) -> Dict[str, Any]:
+def _dispatch_orion_explosive_to_telegram(res: dict, force: bool = False) -> dict:
     """Send new EXPLOSIVE ORION breakout/breakdown stocks directly to Telegram after scan (IST date deduplicated)."""
     if not res or res.get("status") != "success":
         return {"sent": False, "reason": "invalid_scan"}
