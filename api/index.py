@@ -1079,9 +1079,9 @@ HTML_PAGE = """<!DOCTYPE html>
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span id="autoSyncLabel">LIVE • Sync 60s</span>
                 </div>
-                <div id="tgAutoPill" title="Auto-Daily 218-Stock Rescan + Option Expiry Rollover Active • Automated Telegram Bot Alerts Paused (Manual Push Still Enabled)" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-[11px] font-mono text-slate-300 shadow-sm">
-                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-                    <span>🤖 Auto-Sync On • TG Bot: OFF</span>
+                <div id="tgAutoPill" title="Auto-Daily 218-Stock Rescan + Automated ORION Explosion & Cloud Telegram Alerts ACTIVE (9:15 AM - 3:30 PM Mon-Fri)" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-mono text-emerald-300 shadow-sm">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>🤖 Auto-Sync + TG Bot: ON</span>
                 </div>
                 <button onclick="scanNow()" id="scanBtn" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-95">
                     <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="scanIcon"></i> Re-Scan Feed
@@ -7804,7 +7804,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
             }
         }
 
-        let telegramAutoAlertsEnabled = false; // Always OFF in client browser; cloud worker handles 100% of automation
+        let telegramAutoAlertsEnabled = true; // Auto Telegram Bot Alerts Enabled (server + client sync)
         let dispatchedSymbolsToday = new Set();
         try {
             const stored = localStorage.getItem('vg_tg_dispatched_' + new Date().toISOString().slice(0, 10));
@@ -10579,6 +10579,9 @@ Strategy: Institutional Two-Way Systematic Execution`;
                     renderOrionHeaderFunnel(json);
                     renderOrionSectorWatchlist(json.sector_watchlist);
                     renderOrionLeaders();
+                    if (json.auto_tg && json.auto_tg.sent && (json.auto_tg.symbols || []).length > 0) {
+                        showToast(`📲 Auto-Sent ${json.auto_tg.symbols.length} 💥 Explosion alert(s) to Telegram: ${json.auto_tg.symbols.join(', ')}`);
+                    }
                 } else {
                     if (expBox) expBox.innerHTML = `<div class="p-4 text-xs text-rose-400">Error: ${json.message || 'Scan failed'}</div>`;
                 }
@@ -13003,7 +13006,7 @@ async def webhook_alert_endpoint(request: Request):
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
-AUTO_TELEGRAM_BOT_ENABLED = False
+AUTO_TELEGRAM_BOT_ENABLED = True
 DEFAULT_TG_TOKEN = "7031852910:AAGkhuuDnuvAYY_llzuBryJQ_uAod9ekFk4"
 DEFAULT_TG_CHAT_ID = "927756502"
 
@@ -13208,6 +13211,22 @@ async def telegram_trigger_scan_endpoint(force: bool = False):
                         dispatched_list.append("AUTO_BB_SQUEEZE")
             except Exception:
                 pass
+
+        # Automated ORION 09:16-09:17 Explosion Stocks Dispatch (new clean EXPLOSIVE symbols only, zero duplicate spam)
+        try:
+            universe_o = get_universe_pro_data()
+            orion_res = scan_orion_universe(
+                universe_o,
+                resolve_option_fn=resolve_stock_option_contract,
+                get_batch_quotes_fn=get_batch_stock_quotes,
+                force=True,
+            )
+            tg_o = _dispatch_orion_explosive_to_telegram(orion_res, force=False)
+            if tg_o.get("sent"):
+                for sy in (tg_o.get("symbols") or []):
+                    dispatched_list.append(f"ORION_EXPLOSIVE_{sy}")
+        except Exception:
+            pass
                     
         return {"status": "success", "dispatched_count": len(dispatched_list), "dispatched_symbols": dispatched_list}
     except Exception as e:
@@ -13655,16 +13674,117 @@ async def bb_squeeze_dispatch_telegram_endpoint(request: Request):
 # =====================================================================
 # 🔭 ORION SCAN API ROUTES (09:16 Morning Leaders + 5m Index Scanner)
 # =====================================================================
-@app.get("/api/orion/scan")
-async def orion_scan_endpoint(force: int = 0):
+def _dispatch_orion_explosive_to_telegram(res: Dict[str, Any], force: bool = False) -> Dict[str, Any]:
+    """Send new EXPLOSIVE ORION breakout/breakdown stocks directly to Telegram after scan (IST date deduplicated)."""
+    if not res or res.get("status") != "success":
+        return {"sent": False, "reason": "invalid_scan"}
+    if not force and not AUTO_TELEGRAM_BOT_ENABLED:
+        return {"sent": False, "reason": "bot_disabled"}
+
+    ist_now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=5, minutes=30)
+    ist_today = ist_now.strftime("%Y-%m-%d")
+    if not force:
+        if not is_live_market_hours_ist():
+            return {"sent": False, "reason": "market_closed"}
+        if res.get("session_date") != ist_today:
+            return {"sent": False, "reason": "archive_session"}
+
+    if SERVERLESS_DISPATCHED_TODAY.get("orion_date") != ist_today:
+        SERVERLESS_DISPATCHED_TODAY["orion_date"] = ist_today
+        SERVERLESS_DISPATCHED_TODAY["orion_syms"] = set()
+
+    already = SERVERLESS_DISPATCHED_TODAY["orion_syms"]
+    explosive = [x for x in (res.get("tiers", {}).get("explosive") or []) if x.get("clean")]
+    if not explosive:
+        explosive = (res.get("tiers", {}).get("explosive") or [])[:5]
+
+    picks = explosive[:8] if force else [x for x in explosive if x.get("symbol") not in already][:8]
+    if not picks:
+        return {"sent": False, "reason": "already_dispatched_all", "symbols": []}
+
+    br = res.get("breadth") or {}
+    sw = res.get("sector_watchlist") or {}
+    bull_s = sw.get("bullish") or {}
+    bear_s = sw.get("bearish") or {}
+    lines = [
+        f"💥 <b>ORION EXPLOSION ALERT ({res.get('session_date')} • {ist_now.strftime('%H:%M IST')})</b>",
+        f"<i>Mood: {br.get('mood', '--')} (▲{br.get('adv', 0)} / ▼{br.get('dec', 0)}) • Scanned {res.get('scanned', 0)} F&amp;O</i>",
+    ]
+    if bull_s.get("leader"):
+        bl = bull_s["leader"]
+        lines.append(f"▲ Sector Bull: <b>{bull_s.get('sector')}</b> ({bl.get('symbol')} {bl.get('chg_pct'):+}% • OVP {bl.get('ovp')}x)")
+    if bear_s.get("leader"):
+        brl = bear_s["leader"]
+        lines.append(f"▼ Sector Bear: <b>{bear_s.get('sector')}</b> ({brl.get('symbol')} {brl.get('chg_pct'):+}% • OVP {brl.get('ovp')}x)")
+    lines.append("")
+
+    for x in picks:
+        em = "🟢" if x.get("bias") == "BULLISH" else "🔴"
+        combo = " ⚡COMBO" if x.get("is_combo") else ""
+        o = x.get("option") or {}
+        st = x.get("setup") or {}
+        lines.append(
+            f"{em} <b>{x['symbol']}</b>{combo} — ₹{x['cmp']} (<b>{x['chg_pct']:+}%</b>)\n"
+            f"   🔥 Vol <b>{x['vol_mult']}x</b> | OVP {x['ovp']}x | Score {x['score']} | Conv {x['conviction']}/7\n"
+            f"   🕒 Signal <b>{x['signal_time']}</b> → Confirmed <b>{x['confirmed_time']} IST</b>\n"
+            f"   ORB Entry ₹{st.get('entry')} | SL ₹{st.get('sl')} | T1 ₹{st.get('t1')}\n"
+            f"   {x['verdict']} • 🎯 <b>{o.get('strike_label')}</b> @ ₹{o.get('ltp')} (₹{int(o.get('lot_cost') or 0):,}/lot)"
+        )
+
+    lines.append("\n🔗 <a href=\"https://pro-stock-fno-scanner.vercel.app\">Open Live Terminal</a>")
+    msg = "\n".join(lines)
+    try:
+        tg_url = f"https://api.telegram.org/bot{DEFAULT_TG_TOKEN}/sendMessage"
+        resp = requests.post(tg_url, json={"chat_id": str(DEFAULT_TG_CHAT_ID), "text": msg, "parse_mode": "HTML"}, timeout=10)
+        if resp.status_code == 200:
+            sent_syms = [x["symbol"] for x in picks]
+            if not force:
+                already.update(sent_syms)
+            else:
+                already.update(sent_syms)
+            return {"sent": True, "symbols": sent_syms, "count": len(sent_syms)}
+        return {"sent": False, "reason": f"tg_http_{resp.status_code}", "detail": resp.text}
+    except Exception as e:
+        return {"sent": False, "reason": str(e)}
+
+
+@app.get("/api/telegram/trigger-orion")
+async def telegram_trigger_orion_endpoint(force: bool = False):
+    """Automated or on-demand Telegram dispatch specifically for ORION EXPLOSIVE breakout/breakdown stocks."""
+    if not force and not AUTO_TELEGRAM_BOT_ENABLED:
+        return {"status": "paused", "auto_telegram_bot_enabled": False}
+    if not force and not is_live_market_hours_ist():
+        return {"status": "skipped", "message": "Market closed. Pass force=true to test outside market hours."}
     try:
         universe = get_universe_pro_data()
-        return scan_orion_universe(
+        res = scan_orion_universe(
+            universe,
+            resolve_option_fn=resolve_stock_option_contract,
+            get_batch_quotes_fn=get_batch_stock_quotes,
+            force=True,
+        )
+        tg_res = _dispatch_orion_explosive_to_telegram(res, force=force)
+        return {"status": "success", "scanned": res.get("scanned"), "auto_tg": tg_res}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/orion/scan")
+async def orion_scan_endpoint(force: int = 0, auto_tg: int = 1):
+    try:
+        universe = get_universe_pro_data()
+        res = scan_orion_universe(
             universe,
             resolve_option_fn=resolve_stock_option_contract,
             get_batch_quotes_fn=get_batch_stock_quotes,
             force=(force == 1),
         )
+        if auto_tg == 1 and AUTO_TELEGRAM_BOT_ENABLED and isinstance(res, dict) and res.get("status") == "success":
+            res["auto_tg"] = _dispatch_orion_explosive_to_telegram(res, force=False)
+        else:
+            if isinstance(res, dict):
+                res["auto_tg"] = {"sent": False, "reason": "disabled_or_skipped"}
+        return res
     except Exception as e:
         return {"status": "error", "message": str(e)}
 

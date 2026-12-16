@@ -365,7 +365,7 @@ def is_market_hours() -> bool:
     # Monday to Friday: 9:15 AM (555) to 3:30 PM (930)
     return (weekday < 5) and (555 <= ist_min <= 930)
 
-AUTO_TELEGRAM_BOT_ENABLED = False
+AUTO_TELEGRAM_BOT_ENABLED = True
 
 
 def main():
