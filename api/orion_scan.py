@@ -272,19 +272,19 @@ def _analyze_stock_orion(
         prior_close = today_bars[0]["open"]
 
     # First-minute 09:15 bar & early opening window (09:15 - 09:30)
-    m1_bar = next((b for b in today_bars if b["_min"] == 555), today_bars[0])
+    m1_bar = next((b for b in today_bars if b["_min"] == 555 and b["volume"] > 0), next((b for b in today_bars if 555 <= b["_min"] <= 557 and b["volume"] > 0), today_bars[0]))
     early_bars = [b for b in today_bars if 555 <= b["_min"] <= 570] or today_bars[:15]
     # 5-minute ORB range = first 5 one-minute candles (09:15..09:19) or early first 5 bars
     orb_bars = [b for b in today_bars if 555 <= b["_min"] < 560] or today_bars[:5]
     orb_high = max(b["high"] for b in orb_bars)
     orb_low = min(b["low"] for b in orb_bars)
 
-    # Prior sessions 09:15 volume baseline (up to 5 prior sessions)
+    # Prior sessions 09:15-09:17 opening-minute volume baseline (up to 5 prior sessions; Yahoo sometimes leaves 09:15=0 and logs opening vol at 09:16)
     prior_m1_vols = []
     prior_1m_vols = []
     for pd in prior_dates[-5:]:
         p_bars = by_day[pd]
-        pm1 = next((b for b in p_bars if b["_min"] == 555), p_bars[0])
+        pm1 = next((b for b in p_bars if 555 <= b["_min"] <= 557 and b["volume"] > 0), p_bars[0])
         if pm1["volume"] > 0:
             prior_m1_vols.append(pm1["volume"])
         nonzero = [b["volume"] for b in p_bars if b["volume"] > 0]
@@ -443,7 +443,8 @@ def _analyze_stock_orion(
             if ores:
                 lot_size = int(ores.get("lot_size") or lot_size)
                 opt_contract = ores.get("contract") or ""
-                opt_strike_label = f"{ores.get('strike', 'ATM')} {opt_type}"
+                raw_s = str(ores.get("strike", "ATM")).strip()
+                opt_strike_label = raw_s if raw_s.upper().endswith((" CE", " PE")) else f"{raw_s} {opt_type}"
                 opt_ltp = float(ores.get("ltp") or 0)
         except Exception:
             pass
@@ -801,6 +802,24 @@ def get_orion_index_scanner(instrument: str = "NIFTY", nifty_opt_fn=None, force:
     bars, meta = _parse_bars_from_node(node, mult=mult)
     if len(bars) < 20:
         return {"status": "error", "message": f"Insufficient 5m bars for {spec['label']}"}
+
+    # Sanitize Yahoo intraday settlement-leak wicks (e.g., ^BSESN 15:15-15:25 leaking prevClose into open/high while close stays normal)
+    rngs = sorted(max(0.01, b["high"] - b["low"]) for b in bars)
+    med_rng = rngs[len(rngs) // 2]
+    for i in range(1, len(bars)):
+        prev_c = bars[i - 1]["close"]
+        b = bars[i]
+        wick_limit = max(med_rng * 8.0, prev_c * 0.0065)
+        body_close_gap = abs(b["close"] - prev_c)
+        if body_close_gap < wick_limit * 0.55:
+            if (b["open"] - max(b["close"], prev_c)) > wick_limit or (b["open"] - min(b["close"], prev_c)) < -wick_limit:
+                b["open"] = prev_c
+            hi_cap = max(b["open"], b["close"]) + wick_limit
+            lo_cap = min(b["open"], b["close"]) - wick_limit
+            if b["high"] > hi_cap:
+                b["high"] = round(max(b["open"], b["close"]) + med_rng * 0.5, 2)
+            if b["low"] < lo_cap:
+                b["low"] = round(min(b["open"], b["close"]) - med_rng * 0.5, 2)
 
     # Separate forming bar vs closed bars
     ist_today = ist_now.strftime("%Y-%m-%d")
