@@ -11202,7 +11202,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 const o = x.option || {};
                 rows.push([x.symbol, x.tier, x.bias, x.cmp, x.chg_pct, x.vol_mult, x.ovp, x.score, x.conviction, x.signal_time, x.confirmed_time, x.gap_pct, `"${x.sector}"`, `"${x.daily_buildup}"`, `"${o.strike_label}"`, o.ltp, o.lot_cost]);
             });
-            const csv = rows.map(r => r.join(',')).join('\n');
+            const csv = rows.map(r => r.join(',')).join('\\n');
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
