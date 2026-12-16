@@ -36,6 +36,11 @@ try:
         scan_bb_squeeze_universe as bb_scan_universe,
         inspect_bb_squeeze_chart as bb_inspect_chart,
     )
+    from api.orion_scan import (
+        scan_orion_universe,
+        get_orion_index_scanner,
+        get_orion_stock_chart,
+    )
 except Exception:
     from order_flow import build_order_flow_payload
     from market_data import (
@@ -59,6 +64,11 @@ except Exception:
     from bb_squeeze import (
         scan_bb_squeeze_universe as bb_scan_universe,
         inspect_bb_squeeze_chart as bb_inspect_chart,
+    )
+    from orion_scan import (
+        scan_orion_universe,
+        get_orion_index_scanner,
+        get_orion_stock_chart,
     )
 
 app = FastAPI(title="Vickyvaio Breakouts")
@@ -1116,6 +1126,9 @@ HTML_PAGE = """<!DOCTYPE html>
             </button>
             <button onclick="switchMainTab('bb_squeeze')" id="tabBtn_bb_squeeze" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-yellow-300 hover:text-white hover:bg-slate-800/80 border border-yellow-500/30 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="zap" class="w-4 h-4 text-yellow-400"></i> 💥 BB Squeeze
+            </button>
+            <button onclick="switchMainTab('orion_scan')" id="tabBtn_orion_scan" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/40 whitespace-nowrap shrink-0 active:scale-95">
+                <i data-lucide="radar" class="w-4 h-4 text-cyan-400"></i> 🔭 ORION 09:16
             </button>
             <button onclick="switchMainTab('risk_desk')" id="tabBtn_risk_desk" class="tab-main-btn px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 text-cyan-300 hover:text-white hover:bg-slate-800/80 border border-cyan-500/20 whitespace-nowrap shrink-0 active:scale-95">
                 <i data-lucide="calculator" class="w-4 h-4 text-cyan-400"></i> 📐 Risk Desk &amp; Trade Log
@@ -3800,6 +3813,198 @@ HTML_PAGE = """<!DOCTYPE html>
 
         </div><!-- END view_bb_squeeze -->
 
+        <!-- TAB 8.8: 🔭 ORION SCAN (09:16-09:17 MORNING BREAKOUT LEADERS + 5-MIN INDEX SCANNER) -->
+        <div id="view_orion_scan" class="tab-view hidden space-y-6">
+
+            <!-- Top ORION Control & 09:16-09:17 Morning Lock Banner -->
+            <div class="glass-card rounded-2xl p-5 border border-cyan-500/30 bg-gradient-to-r from-slate-900 via-cyan-950/20 to-slate-950 space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 uppercase tracking-wider">ORION SCAN • 09:16–09:17 AUTO-SNAP</span>
+                            <span id="orionWindowBadge" class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Initializing...</span>
+                            <span id="orionScanTs" class="text-[11px] font-mono text-slate-400">Timestamp: --</span>
+                        </div>
+                        <h3 class="text-xl font-black text-white flex items-center gap-2">
+                            🔭 ORION NSE 218 F&amp;O Breakout Leaders &amp; 5-Min Live Index Scanner
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-1">Scans all 218 F&amp;O first-minute 09:15–09:17 volume surges with exact detect-time proof, 3-layer junk filter, 09:16 Sector Watchlist &amp; 5-min closed-candle index breakouts.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl overflow-hidden">
+                            <input id="orionSearchInput" type="text" placeholder="Search F&amp;O (e.g. CUMMINSIND)" class="px-3 py-1.5 bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none w-44 uppercase font-mono" onkeydown="if(event.key==='Enter') openOrionSearchStock()">
+                            <button onclick="openOrionSearchStock()" class="px-3 py-1.5 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 text-xs font-black border-l border-slate-700">Open</button>
+                        </div>
+                        <button onclick="loadOrionScan(true)" class="px-3.5 py-2 bg-cyan-500 hover:bg-cyan-400 text-black rounded-xl text-xs font-black flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 active:scale-95">
+                            🔄 Re-Snap 218 F&amp;O
+                        </button>
+                        <button onclick="exportOrionCsv()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-700">
+                            📥 CSV
+                        </button>
+                        <button onclick="dispatchOrionTelegram()" class="px-3.5 py-2 bg-sky-500 hover:bg-sky-400 text-black rounded-xl text-xs font-black flex items-center gap-1.5 shadow-lg shadow-sky-500/20 active:scale-95">
+                            📲 Push Telegram
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3-Layer Filter Funnel + Market Mood Breadth -->
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1" id="orionFunnelBar">
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                        <div class="text-[10px] text-slate-400 uppercase font-bold">1. Universe Scanned</div>
+                        <div class="text-lg font-black text-white mono" id="orionStatUniv">-- / 218</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                        <div class="text-[10px] text-slate-400 uppercase font-bold">2. Liquid &amp; Vol Filter</div>
+                        <div class="text-lg font-black text-sky-300 mono" id="orionStatLiq">--</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30">
+                        <div class="text-[10px] text-emerald-400 uppercase font-bold">3. Clean Quality Signals</div>
+                        <div class="text-lg font-black text-emerald-300 mono" id="orionStatClean">--</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-rose-500/20">
+                        <div class="text-[10px] text-rose-400 uppercase font-bold">Filtered Junk / Fade</div>
+                        <div class="text-lg font-black text-rose-300 mono" id="orionStatRemoved">--</div>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 p-3 rounded-xl bg-slate-950/80 border border-slate-800">
+                        <div class="text-[10px] text-slate-400 uppercase font-bold">Market Mood Breadth</div>
+                        <div class="text-sm font-black text-cyan-300 mono mt-0.5" id="orionMoodBadge">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION A: 🎯 09:16 SECTOR WATCHLIST -->
+            <div class="glass-card rounded-2xl p-5 border border-slate-800 bg-slate-950/80 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-sm font-black text-white flex items-center gap-1.5">🎯 09:16 SECTOR WATCHLIST</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/30">EXPERIMENTAL</span>
+                        <span id="orionSecCov" class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-900 text-slate-300 border border-slate-700">09:16 COVERAGE: --</span>
+                        <span id="orionSecSnap" class="text-[10px] font-mono text-slate-500">Snapshot: --</span>
+                    </div>
+                    <button onclick="toggleOrionSectorBox()" id="orionSecToggleBtn" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px] font-bold border border-slate-700">− Minimize</button>
+                </div>
+
+                <div id="orionSectorBody" class="space-y-3">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="orionSectorGrid">
+                        <div class="p-6 rounded-xl bg-slate-900/50 border border-slate-800 text-xs text-slate-400">Loading 09:16 Sector Leaders...</div>
+                    </div>
+                    <div class="text-[10px] text-slate-500 font-mono">
+                        Open Volume Power = first-minute (09:15) volume ÷ average first-minute volume over prior sessions. Click any leader or eligible stock chip to launch its ORB intraday chart.
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION B: 💥 3-TIER OPENING LEADERS (EXPLOSIVE | STRONG | SPURT) -->
+            <div class="space-y-4">
+                <!-- Filter Strip -->
+                <div class="glass-card rounded-2xl p-3.5 border border-slate-800 bg-slate-900/60 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2.5 py-1 rounded-lg text-[11px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/30 mr-1">⚡ 1-MIN LEADERS</span>
+                        <button onclick="setOrionWinFilter('ALL')" id="orionWin_ALL" class="orion-win-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-cyan-500 text-black">All Windows</button>
+                        <button onclick="setOrionWinFilter('0916')" id="orionWin_0916" class="orion-win-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-950 text-slate-300 border border-slate-800">🕒 09:15–09:16</button>
+                        <button onclick="setOrionWinFilter('0917')" id="orionWin_0917" class="orion-win-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-950 text-slate-300 border border-slate-800">⚡ 09:17 Early</button>
+                        <button onclick="setOrionWinFilter('ORB')" id="orionWin_ORB" class="orion-win-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-950 text-slate-300 border border-slate-800">🔥 09:18–09:30 ORB</button>
+                        <button onclick="setOrionWinFilter('LATE')" id="orionWin_LATE" class="orion-win-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-950 text-slate-300 border border-slate-800">📈 Post-09:30</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                            <button onclick="setOrionBiasFilter('ALL')" id="orionBias_ALL" class="orion-bias-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-slate-800 text-white">ALL</button>
+                            <button onclick="setOrionBiasFilter('BULLISH')" id="orionBias_BULLISH" class="orion-bias-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-emerald-400">▲ BULL</button>
+                            <button onclick="setOrionBiasFilter('BEARISH')" id="orionBias_BEARISH" class="orion-bias-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-400">▼ BEAR</button>
+                        </div>
+                        <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-300 cursor-pointer">
+                            <input type="checkbox" id="orionCleanOnly" checked onchange="renderOrionLeaders()" class="accent-emerald-500"> Clean 3-Layer Only
+                        </label>
+                        <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-amber-300 cursor-pointer">
+                            <input type="checkbox" id="orionComboOnly" onchange="renderOrionLeaders()" class="accent-amber-400"> COMBO Only
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 3-Column Tier Grid -->
+                <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+                    <!-- Column 1: EXPLOSIVE -->
+                    <div class="rounded-2xl border border-emerald-500/30 bg-slate-950/90 overflow-hidden shadow-xl">
+                        <div class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 flex items-center justify-between">
+                            <span class="text-xs font-black text-black tracking-wide">💥 EXPLOSIVE</span>
+                            <span id="orionCntExp" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-black/25 text-white mono">0</span>
+                        </div>
+                        <div id="orionColExp" class="p-3 space-y-3 max-h-[680px] overflow-y-auto">
+                            <div class="p-6 text-center text-xs text-slate-400">Scanning 218 F&amp;O stocks...</div>
+                        </div>
+                    </div>
+
+                    <!-- Column 2: STRONG -->
+                    <div class="rounded-2xl border border-rose-500/30 bg-slate-950/90 overflow-hidden shadow-xl">
+                        <div class="px-4 py-2.5 bg-gradient-to-r from-rose-600 to-rose-500 flex items-center justify-between">
+                            <span class="text-xs font-black text-white tracking-wide">🔥 STRONG</span>
+                            <span id="orionCntStr" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-black/25 text-white mono">0</span>
+                        </div>
+                        <div id="orionColStr" class="p-3 space-y-3 max-h-[680px] overflow-y-auto">
+                            <div class="p-6 text-center text-xs text-slate-400">Scanning 218 F&amp;O stocks...</div>
+                        </div>
+                    </div>
+
+                    <!-- Column 3: SPURT -->
+                    <div class="rounded-2xl border border-amber-500/30 bg-slate-950/90 overflow-hidden shadow-xl">
+                        <div class="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 flex items-center justify-between">
+                            <span class="text-xs font-black text-black tracking-wide">⚡ SPURT</span>
+                            <span id="orionCntSpu" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-black/25 text-white mono">0</span>
+                        </div>
+                        <div id="orionColSpu" class="p-3 space-y-3 max-h-[680px] overflow-y-auto">
+                            <div class="p-6 text-center text-xs text-slate-400">Scanning 218 F&amp;O stocks...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION C: ⚡ 5-MIN LIVE INDEX & MCX SCANNER (NIFTY / BANKNIFTY / SENSEX / CRUDE / NATGAS) -->
+            <div class="glass-card rounded-2xl p-5 border border-slate-800 bg-slate-950/90 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-sm font-black text-white flex items-center gap-1.5">⚡ <span id="orionIdxTitle">NIFTY 50</span> Live 5-Min Scanner</span>
+                        <span id="orionIdxMarketPill" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">• STATUS</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">DATA FRESH</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-400">5-min scanner · signals on candle close only · analysis/paper tool</div>
+                </div>
+
+                <!-- 5 Instrument Pills -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="loadOrionIndex('NIFTY', false)" id="orionIdxBtn_NIFTY" class="orion-idx-btn px-3.5 py-1.5 rounded-xl text-xs font-black bg-emerald-500 text-black">NIFTY 50</button>
+                        <button onclick="loadOrionIndex('BANKNIFTY', false)" id="orionIdxBtn_BANKNIFTY" class="orion-idx-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">BANK NIFTY</button>
+                        <button onclick="loadOrionIndex('SENSEX', false)" id="orionIdxBtn_SENSEX" class="orion-idx-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">SENSEX</button>
+                        <button onclick="loadOrionIndex('CRUDEOILM', false)" id="orionIdxBtn_CRUDEOILM" class="orion-idx-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">CRUDE OIL MINI</button>
+                        <button onclick="loadOrionIndex('NATGASMINI', false)" id="orionIdxBtn_NATGASMINI" class="orion-idx-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800">NATURAL GAS MINI</button>
+                    </div>
+                    <button onclick="loadOrionIndex(currentOrionInst, true)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700">🔄 Refresh 5m</button>
+                </div>
+
+                <!-- Quote Header -->
+                <div id="orionIdxQuoteRow" class="flex flex-wrap items-baseline gap-3 text-xs font-mono text-slate-300">
+                    Loading 5-min index telemetry...
+                </div>
+
+                <!-- 12-Col Chart + LIVE TRADE CANDIDATE -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    <!-- Chart Side (7 cols) -->
+                    <div class="lg:col-span-7 flex flex-col justify-between gap-3">
+                        <div id="orionIdxLwcWrap" style="position:relative;height:390px;border:1px solid #1e293b;border-radius:14px;background:#090d16;overflow:hidden;">
+                            <div id="orionIdxLwcContainer" style="width:100%;height:100%;"></div>
+                        </div>
+                        <div id="orionIdxBandsRow" class="flex flex-wrap items-center gap-1.5 text-[10px] font-mono"></div>
+                    </div>
+
+                    <!-- Candidate Side (5 cols) -->
+                    <div id="orionIdxCandidateBox" class="lg:col-span-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 flex flex-col justify-between">
+                        <div class="text-xs text-slate-400">Evaluating 5-minute closed candles...</div>
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- END view_orion_scan -->
+
         <!-- TAB 9: 📐 INSTITUTIONAL POSITION SIZER & LIVE TRADE TRACKER -->
         <div id="view_risk_desk" class="tab-view hidden space-y-6">
 
@@ -4548,6 +4753,14 @@ HTML_PAGE = """<!DOCTYPE html>
                 const mins = istTime.getMinutes();
                 const secs = istTime.getSeconds();
                 
+                // At 09:16:05 and 09:17:05 IST, auto-run ORION 9:16-9:17 Morning Breakout Snap
+                if (hrs === 9 && (mins === 16 || mins === 17) && secs === 5) {
+                    if (typeof loadOrionScan === 'function') {
+                        loadOrionScan(true);
+                        showToast(`🔭 ORION ${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')} IST Morning Breakout Snap Locked!`);
+                    }
+                }
+
                 // At 15:15:00 IST sharp, trigger closing auction scan (only dispatch Telegram if explicitly toggled ON)
                 if (hrs === 15 && mins === 15 && secs === 0) {
                     scanNow(true);
@@ -6521,7 +6734,7 @@ Strategy: Institutional Two-Way Systematic Execution`;
             currentActiveTab = tabId;
             
             // 1. Update button styling
-            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'market_lab', 'harmonic_finder', 'bb_squeeze', 'risk_desk', 'catalysts'];
+            const allBtns = ['breakouts', 'daily_plan', 'nifty_pro', 'order_flow', 'oi_heatmap', 'fii_dii', 'macro_war', 'pro_suite', 'market_lab', 'harmonic_finder', 'bb_squeeze', 'orion_scan', 'risk_desk', 'catalysts'];
             allBtns.forEach(id => {
                 const btn = document.getElementById(`tabBtn_${id}`);
                 const view = document.getElementById(`view_${id}`);
@@ -6578,6 +6791,8 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 loadHarmonicFinder();
             } else if (tabId === 'bb_squeeze') {
                 loadBbSqueeze();
+            } else if (tabId === 'orion_scan') {
+                loadOrionScan();
             }
 
             if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -10303,6 +10518,713 @@ Strategy: Institutional Two-Way Systematic Execution`;
                 showToast('❌ Network error dispatching BB Squeeze alerts.');
             }
         }
+
+        // =========================================================================
+        // 🔭 ORION SCAN CONTROLLER (09:16-09:17 LEADERS + 5-MIN INDEX + CHART DRAWER)
+        // =========================================================================
+        let fullOrionData = null;
+        let currentOrionWinFilter = 'ALL';
+        let currentOrionBiasFilter = 'ALL';
+        let currentOrionInst = 'NIFTY';
+        let orionIdxChart = null;
+        let orionIdxSeries = null;
+        let orionIdxVwapSeries = null;
+        let orionModChart = null;
+        let orionModSeries = null;
+        let orionModVolSeries = null;
+        let orionModEmaSeries = null;
+        let orionModVwapSeries = null;
+        let currentOrionModData = null;
+        let currentOrionModSym = 'CUMMINSIND';
+        let currentOrionModTf = '1m';
+        let orionModShowLevels = true;
+        let orionModShowInd = true;
+        let orionReplayTimer = null;
+        let orionModTickVal = 27;
+        let orionModTickTimer = null;
+
+        async function loadOrionScan(force = false) {
+            const expBox = document.getElementById('orionColExp');
+            if (!fullOrionData && expBox) {
+                expBox.innerHTML = '<div class="p-6 text-center text-xs text-cyan-300 animate-pulse">Scanning all 218 NSE F&O 09:15-09:17 candles...</div>';
+            }
+            // Launch 5m index scanner simultaneously
+            loadOrionIndex(currentOrionInst, force);
+            try {
+                const res = await fetch(`/api/orion/scan?force=${force ? 1 : 0}`);
+                const json = await res.json();
+                if (json.status === 'success') {
+                    fullOrionData = json;
+                    renderOrionHeaderFunnel(json);
+                    renderOrionSectorWatchlist(json.sector_watchlist);
+                    renderOrionLeaders();
+                } else {
+                    if (expBox) expBox.innerHTML = `<div class="p-4 text-xs text-rose-400">Error: ${json.message || 'Scan failed'}</div>`;
+                }
+            } catch (e) {
+                if (expBox) expBox.innerHTML = '<div class="p-4 text-xs text-rose-400">Network error loading ORION Scan.</div>';
+            }
+        }
+
+        function renderOrionHeaderFunnel(d) {
+            const winEl = document.getElementById('orionWindowBadge');
+            const tsEl = document.getElementById('orionScanTs');
+            const univEl = document.getElementById('orionStatUniv');
+            const liqEl = document.getElementById('orionStatLiq');
+            const clnEl = document.getElementById('orionStatClean');
+            const remEl = document.getElementById('orionStatRemoved');
+            const moodEl = document.getElementById('orionMoodBadge');
+
+            if (winEl) winEl.textContent = d.window_status || 'ORION LOCK';
+            if (tsEl) tsEl.textContent = 'Detected Snap: ' + (d.scan_timestamp_ist || '--');
+            const fn = d.funnel || {};
+            if (univEl) univEl.textContent = `${fn.scanned || 0} / ${fn.total_universe || 218}`;
+            if (liqEl) liqEl.textContent = `${fn.layer2_volume || 0} passed`;
+            if (clnEl) clnEl.textContent = `${fn.clean_signals || 0} clean`;
+            if (remEl) remEl.textContent = `${fn.removed || 0} filtered`;
+            const br = d.breadth || {};
+            if (moodEl) {
+                const mc = br.mood === 'BULLISH' ? 'text-emerald-400' : (br.mood === 'BEARISH' ? 'text-rose-400' : 'text-amber-300');
+                moodEl.className = `text-xs font-black mono mt-0.5 ${mc}`;
+                moodEl.textContent = `${br.mood || 'MIXED'} (▲${br.adv || 0} / ▼${br.dec || 0})`;
+            }
+        }
+
+        function toggleOrionSectorBox() {
+            const body = document.getElementById('orionSectorBody');
+            const btn = document.getElementById('orionSecToggleBtn');
+            if (!body || !btn) return;
+            const hid = body.classList.toggle('hidden');
+            btn.textContent = hid ? '+ Expand' : '− Minimize';
+        }
+
+        function renderOrionSectorWatchlist(sw) {
+            if (!sw) return;
+            const cov = document.getElementById('orionSecCov');
+            const snap = document.getElementById('orionSecSnap');
+            const grid = document.getElementById('orionSectorGrid');
+            if (cov) cov.textContent = `09:16 COVERAGE: ${sw.coverage || '--'}`;
+            if (snap) snap.textContent = `Snapshot: ${sw.snapshot_iso || '--'}`;
+            if (!grid) return;
+
+            const renderCard = (obj, isBull) => {
+                const tone = isBull ? 'emerald' : 'rose';
+                const arrow = isBull ? '▲ BULLISH SECTOR LEADER' : '▼ BEARISH SECTOR LEADER';
+                if (!obj || !obj.leader) {
+                    return `
+                    <div class="p-4 rounded-xl bg-${tone}-500/5 border border-${tone}-500/20 space-y-2">
+                        <div class="text-xs font-black text-${tone}-400">${arrow} · ${obj ? obj.sector : 'None'}</div>
+                        <div class="text-xs text-slate-400">No qualifying eligible stock in this direction right now.</div>
+                    </div>`;
+                }
+                const ldr = obj.leader;
+                const chips = (obj.eligible || []).map(e => `
+                    <button onclick="openOrionStockModal('${e.symbol}')" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-200 transition-all">
+                        ${e.symbol} · ${e.ovp}x
+                    </button>`).join('');
+                return `
+                <div class="p-4 rounded-xl bg-${tone}-500/5 border border-${tone}-500/25 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-black text-${tone}-400">${arrow} · ${obj.sector} (${obj.sector_pct >= 0 ? '+' : ''}${obj.sector_pct}%)</span>
+                        <span class="text-[10px] font-mono text-slate-400">🕒 ${ldr.signal_time} → ${ldr.confirmed_time} IST</span>
+                    </div>
+                    <div class="flex items-baseline gap-2.5">
+                        <button onclick="openOrionStockModal('${ldr.symbol}')" class="text-lg font-black text-white hover:text-cyan-300 underline decoration-slate-700">${ldr.symbol}</button>
+                        <span class="text-sm font-black mono text-${tone}-300">${ldr.chg_pct >= 0 ? '+' : ''}${ldr.chg_pct}%</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                        <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-white font-bold">Open Vol Power ${ldr.ovp}x</span>
+                        <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">Candle strength ${ldr.candle_strength}%</span>
+                        <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">Breadth ${obj.breadth}</span>
+                        <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">History ${ldr.history_sessions} sessions</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-400">
+                        First-minute close ₹${ldr.m1_close} · high ₹${ldr.m1_high} · low ₹${ldr.m1_low} · score ${ldr.score}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span class="text-[10px] text-slate-400 font-bold">Eligible (by OVP):</span>
+                        ${chips || '<span class="text-[10px] text-slate-500">None</span>'}
+                    </div>
+                </div>`;
+            };
+
+            grid.innerHTML = renderCard(sw.bullish, true) + renderCard(sw.bearish, false);
+        }
+
+        function setOrionWinFilter(w) {
+            currentOrionWinFilter = w;
+            ['ALL', '0916', '0917', 'ORB', 'LATE'].forEach(k => {
+                const btn = document.getElementById(`orionWin_${k}`);
+                if (!btn) return;
+                btn.className = (k === w)
+                    ? 'orion-win-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-cyan-500 text-black'
+                    : 'orion-win-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-950 text-slate-300 border border-slate-800';
+            });
+            renderOrionLeaders();
+        }
+
+        function setOrionBiasFilter(b) {
+            currentOrionBiasFilter = b;
+            ['ALL', 'BULLISH', 'BEARISH'].forEach(k => {
+                const btn = document.getElementById(`orionBias_${k}`);
+                if (!btn) return;
+                const clr = k === 'BULLISH' ? 'text-emerald-400' : (k === 'BEARISH' ? 'text-rose-400' : 'text-white');
+                btn.className = (k === b)
+                    ? `orion-bias-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-slate-800 ${clr}`
+                    : `orion-bias-btn px-2.5 py-1 rounded-lg text-[11px] font-bold ${clr}`;
+            });
+            renderOrionLeaders();
+        }
+
+        function _matchOrionWinFilter(item, w) {
+            if (w === 'ALL') return true;
+            const ct = item.confirmed_time || '09:16';
+            if (w === '0916') return ct <= '09:16';
+            if (w === '0917') return ct === '09:17' || ct === '09:16';
+            if (w === 'ORB') return ct >= '09:18' && ct <= '09:30';
+            return ct > '09:30';
+        }
+
+        function renderOrionCardHtml(x) {
+            const isBull = x.bias === 'BULLISH';
+            const borderTone = x.tier === 'EXPLOSIVE' ? 'border-emerald-500/35 hover:border-emerald-400' : (x.tier === 'STRONG' ? 'border-rose-500/35 hover:border-rose-400' : 'border-amber-500/35 hover:border-amber-400');
+            const pctCls = x.chg_pct >= 0 ? 'text-emerald-400' : 'text-rose-400';
+            const arrow = x.chg_pct >= 0 ? '▲' : '▼';
+            const volBadge = x.tier === 'EXPLOSIVE' ? 'bg-rose-600 text-white' : (x.tier === 'STRONG' ? 'bg-indigo-600 text-white' : 'bg-amber-400/20 text-amber-300 border border-amber-400/30');
+            const convBars = Array.from({ length: 7 }, (_, i) => {
+                const on = i < (x.conviction || 0);
+                return `<span class="h-1.5 flex-1 rounded-full ${on ? (isBull ? 'bg-emerald-400' : 'bg-rose-400') : 'bg-slate-800'}"></span>`;
+            }).join('');
+            const warnHtml = (x.warnings || []).map(w => `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] font-bold">⚠️ ${w}</span>`).join(' ');
+            const verdCls = x.verdict_tone === 'BULL' ? 'bg-emerald-500 text-black' : (x.verdict_tone === 'BEAR' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-amber-300 border border-amber-500/30');
+            const o = x.option || {};
+            const turnTxt = x.turnover_lakhs >= 100 ? `₹${(x.turnover_lakhs / 100).toFixed(1)}Cr` : `₹${x.turnover_lakhs}L`;
+
+            return `
+            <div onclick="openOrionStockModal('${x.symbol}')" class="cursor-pointer rounded-xl p-3 bg-slate-900/90 border ${borderTone} transition-all space-y-2 shadow-md">
+                <!-- Header Row -->
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-sm font-black text-white tracking-tight">${x.symbol}</span>
+                        ${x.is_combo ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/40">⚡ COMBO</span>' : ''}
+                    </div>
+                    <div class="flex flex-wrap items-center justify-end gap-1.5 text-[10px] font-mono">
+                        <span class="px-1.5 py-0.5 rounded font-black ${volBadge}">${x.vol_mult}x</span>
+                        <span class="px-1.5 py-0.5 rounded bg-slate-950 text-cyan-300 font-black border border-slate-800">${x.score}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-slate-950 text-emerald-300 border border-emerald-500/30 font-bold" title="Signal Candle ${x.signal_time} → Confirmed ${x.confirmed_time} IST">🕒 ${x.signal_time}→${x.confirmed_time}</span>
+                        <span class="text-amber-300 font-bold">${turnTxt}</span>
+                    </div>
+                </div>
+
+                <!-- CMP & Sector -->
+                <div class="flex items-baseline justify-between gap-2">
+                    <div>
+                        <span class="text-base font-black text-white mono">₹${x.cmp}</span>
+                        <span class="text-xs font-black mono ml-1.5 ${pctCls}">${arrow} ${x.chg_pct >= 0 ? '+' : ''}${x.chg_pct}%</span>
+                    </div>
+                    <div class="text-[10px] font-mono text-slate-400">OVP <span class="text-white font-bold">${x.ovp}x</span> ${x.near_52w ? '• <span class="text-amber-300">52W Zone</span>' : ''}</div>
+                </div>
+
+                <div class="text-[10px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                    <span>📊 ${x.sector}</span> • <span class="${pctCls} font-bold">${isBull ? 'Positive' : 'Negative'}</span> • <span>${x.tier}</span> ${warnHtml}
+                </div>
+
+                <!-- Conviction Bar (x/7) -->
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between text-[9px] font-mono text-slate-400">
+                        <span>CONVICTION</span>
+                        <span class="text-white font-bold">${x.conviction}/7</span>
+                    </div>
+                    <div class="flex items-center gap-1">${convBars}</div>
+                </div>
+
+                <!-- Candle Anatomy -->
+                <div class="text-[10px] font-mono text-slate-300 leading-relaxed">
+                    gap <span class="text-amber-300">${x.gap_pct >= 0 ? '+' : ''}${x.gap_pct}%</span> · body <span class="text-white">${x.body_pct}%</span> · <span class="text-cyan-300">${x.candle_label}</span> · low ▲${x.from_low_pct}% · high ▼${Math.abs(x.from_high_pct)}%
+                </div>
+
+                <!-- Verdict + OI Buildup -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-black ${verdCls}">${x.verdict}</span>
+                    <span class="text-[9px] font-mono text-slate-400">Daily: <strong class="text-slate-200">${x.daily_buildup}</strong> • Wk: <strong class="text-slate-200">${x.weekly_buildup}</strong></span>
+                </div>
+
+                <!-- Option Strike & Capital Strip -->
+                <div class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between text-[10px] font-mono">
+                    <span class="text-cyan-300 font-black">🎯 ${o.strike_label || '--'} @ ₹${o.ltp || '--'}</span>
+                    <span class="text-emerald-300 font-bold">= ₹${Number(o.lot_cost || 0).toLocaleString('en-IN')}/lot</span>
+                </div>
+            </div>`;
+        }
+
+        function renderOrionLeaders() {
+            if (!fullOrionData) return;
+            const cleanOnly = document.getElementById('orionCleanOnly')?.checked;
+            const comboOnly = document.getElementById('orionComboOnly')?.checked;
+            const all = (fullOrionData.all_leaders || []).filter(x => {
+                if (cleanOnly && !x.clean) return false;
+                if (comboOnly && !x.is_combo) return false;
+                if (currentOrionBiasFilter !== 'ALL' && x.bias !== currentOrionBiasFilter) return false;
+                if (!_matchOrionWinFilter(x, currentOrionWinFilter)) return false;
+                return true;
+            });
+
+            const exp = all.filter(x => x.tier === 'EXPLOSIVE');
+            const str = all.filter(x => x.tier === 'STRONG');
+            const spu = all.filter(x => x.tier === 'SPURT');
+
+            const fillCol = (colId, cntId, rows) => {
+                const col = document.getElementById(colId);
+                const cnt = document.getElementById(cntId);
+                if (cnt) cnt.textContent = rows.length;
+                if (!col) return;
+                col.innerHTML = rows.length
+                    ? rows.map(renderOrionCardHtml).join('')
+                    : '<div class="p-6 text-center text-xs text-slate-500">No leaders match active filters.</div>';
+            };
+            fillCol('orionColExp', 'orionCntExp', exp);
+            fillCol('orionColStr', 'orionCntStr', str);
+            fillCol('orionColSpu', 'orionCntSpu', spu);
+        }
+
+        async function loadOrionIndex(instrument = 'NIFTY', force = false) {
+            currentOrionInst = instrument;
+            ['NIFTY', 'BANKNIFTY', 'SENSEX', 'CRUDEOILM', 'NATGASMINI'].forEach(k => {
+                const btn = document.getElementById(`orionIdxBtn_${k}`);
+                if (!btn) return;
+                btn.className = (k === instrument)
+                    ? 'orion-idx-btn px-3.5 py-1.5 rounded-xl text-xs font-black bg-emerald-500 text-black'
+                    : 'orion-idx-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800';
+            });
+
+            try {
+                const res = await fetch(`/api/orion/index-scanner?instrument=${encodeURIComponent(instrument)}&force=${force ? 1 : 0}`);
+                const json = await res.json();
+                if (json.status === 'success') {
+                    renderOrionIndexPanel(json);
+                }
+            } catch (e) {
+                console.error('ORION Index fetch error:', e);
+            }
+        }
+
+        function renderOrionIndexPanel(d) {
+            const titleEl = document.getElementById('orionIdxTitle');
+            const mktEl = document.getElementById('orionIdxMarketPill');
+            const qRow = document.getElementById('orionIdxQuoteRow');
+            const bRow = document.getElementById('orionIdxBandsRow');
+            const cBox = document.getElementById('orionIdxCandidateBox');
+
+            if (titleEl) titleEl.textContent = d.label;
+            if (mktEl) {
+                mktEl.textContent = d.market_open ? '• MARKET OPEN' : `• CLOSED (${d.session_date})`;
+                mktEl.className = d.market_open
+                    ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-800 text-slate-300 border border-slate-700';
+            }
+            const ptClr = d.pts_chg >= 0 ? 'text-emerald-400' : 'text-rose-400';
+            if (qRow) {
+                qRow.innerHTML = `
+                    <span class="text-2xl font-black text-white">${Number(d.cmp).toLocaleString('en-IN')}</span>
+                    <span class="font-bold ${ptClr}">${d.pts_chg >= 0 ? '+' : ''}${d.pts_chg} pts (${d.pct_chg >= 0 ? '+' : ''}${d.pct_chg}%) vs prev close ${d.prev_close}</span>
+                    <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold">${d.gap_tag}</span>
+                    <span class="text-slate-400">ATR <strong class="text-white">${d.atr_pts} pts</strong></span>
+                    <span class="text-slate-400">last candle <strong class="text-cyan-300">${d.last_candle_label}</strong> · day ${d.session_date}</span>
+                    ${d.is_mcx ? `<span class="text-[10px] text-amber-300">(MCX INR conv @ ${d.usdinr})</span>` : ''}
+                `;
+            }
+
+            const b = d.bands || {};
+            if (bRow) {
+                bRow.innerHTML = [
+                    ['Upper-band', b.upper_band, 'border-sky-500/40 text-sky-300'],
+                    ['Upper-2', b.upper2, 'border-slate-700 text-slate-300'],
+                    ['Upper-1', b.upper1, 'border-slate-700 text-slate-300'],
+                    ['Midline', b.midline, 'border-amber-500/40 text-amber-300'],
+                    ['Lower-1', b.lower1, 'border-slate-700 text-slate-300'],
+                    ['Lower-2', b.lower2, 'border-slate-700 text-slate-300'],
+                    ['Lower-band', b.lower_band, 'border-rose-500/40 text-rose-300'],
+                ].map(([lbl, val, cls]) => `<span class="px-2 py-1 rounded-full bg-slate-900 border ${cls}">${lbl} <strong class="text-white">${val}</strong></span>`).join('');
+            }
+
+            const c = d.candidate || {};
+            const isShort = c.side === 'SHORT';
+            const sideCls = isShort ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+            if (cBox) {
+                cBox.innerHTML = `
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11px] font-black text-slate-400 uppercase tracking-wider">LIVE TRADE CANDIDATE</span>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black border ${sideCls}">${c.side}</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black ${c.zone2_hit ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">${c.status_badge}</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">${c.grade} • ${c.grade_score}</span>
+                            </div>
+                        </div>
+
+                        <div class="text-xs font-bold text-white leading-snug">${c.headline}</div>
+
+                        <div class="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-mono text-emerald-300">
+                            🕒 ${c.detect_proof}
+                        </div>
+
+                        <div class="text-[11px] font-mono text-amber-300">⏳ Max favorable move after detection: <strong>+${c.max_move_pct}%</strong></div>
+
+                        <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <div class="text-[9px] text-slate-400">ENTRY</div>
+                                <div class="text-sm font-black text-sky-300">${c.entry}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <div class="text-[9px] text-slate-400">STOP LOSS</div>
+                                <div class="text-sm font-black text-rose-400">${c.stop_loss}</div>
+                                <div class="text-[9px] text-slate-500 leading-tight mt-0.5">${c.sl_note}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <div class="text-[9px] text-slate-400">RISK</div>
+                                <div class="text-sm font-black text-white">${c.risk_pts} pts</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <div class="text-[9px] text-slate-400">R:R (TO ZONE 2)</div>
+                                <div class="text-sm font-black text-emerald-300">${c.rr}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border ${c.zone1_hit ? 'border-emerald-500/40' : 'border-slate-800'}">
+                                <div class="text-[9px] text-slate-400">ZONE 1 ${c.zone1_hit ? '✓' : ''}</div>
+                                <div class="text-sm font-black text-amber-300">${c.zone1}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border ${c.zone2_hit ? 'border-emerald-500/40' : 'border-slate-800'}">
+                                <div class="text-[9px] text-slate-400">ZONE 2 ${c.zone2_hit ? '✓' : ''}</div>
+                                <div class="text-sm font-black text-emerald-400">${c.zone2}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <div class="text-[9px] text-slate-400">TARGET 3</div>
+                                <div class="text-sm font-black text-white">${c.target3}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <div class="text-[9px] text-slate-400">RISK / LOT (${d.lot_size})</div>
+                                <div class="text-sm font-black text-rose-300">₹${Number(c.risk_per_lot || 0).toLocaleString('en-IN')}</div>
+                            </div>
+                        </div>
+
+                        <div class="p-2.5 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/30 text-[11px] font-mono text-fuchsia-200">
+                            Listed option reference: <strong class="text-white">${c.option_ref}</strong>
+                            ${c.option_ltp_live ? `<div class="text-emerald-300 font-bold mt-0.5">⚡ Live Angel One LTP: ₹${c.option_ltp_live}</div>` : ''}
+                        </div>
+                    </div>
+
+                    <ul class="space-y-1 text-[11px] text-slate-300 pt-2 border-t border-slate-800">
+                        ${(c.reasons || []).map(r => `<li>• ${r}</li>`).join('')}
+                    </ul>
+                `;
+            }
+
+            // Render Lightweight Charts 5m Candlesticks + Price Lines
+            const wrap = document.getElementById('orionIdxLwcContainer');
+            if (!wrap || typeof LightweightCharts === 'undefined') return;
+            wrap.innerHTML = '';
+            if (orionIdxChart) { try { orionIdxChart.remove(); } catch (_) {} }
+            orionIdxChart = LightweightCharts.createChart(wrap, {
+                width: wrap.clientWidth || 680,
+                height: 390,
+                layout: { background: { color: '#090d16' }, textColor: '#94a3b8' },
+                grid: { vertLines: { color: '#131c2e' }, horzLines: { color: '#131c2e' } },
+                timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#1e293b' },
+                rightPriceScale: { borderColor: '#1e293b' },
+            });
+            orionIdxSeries = orionIdxChart.addCandlestickSeries({
+                upColor: '#10b981', downColor: '#f43f5e',
+                borderUpColor: '#10b981', borderDownColor: '#f43f5e',
+                wickUpColor: '#10b981', wickDownColor: '#f43f5e',
+            });
+            const istShiftBars = (d.bars || []).map(bar => ({ ...bar, time: bar.time + 19800 }));
+            orionIdxSeries.setData(istShiftBars);
+
+            if (d.vwap_series && d.vwap_series.length) {
+                orionIdxVwapSeries = orionIdxChart.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, title: 'Midline VWAP' });
+                orionIdxVwapSeries.setData(d.vwap_series.map(v => ({ time: v.time + 19800, value: v.value })));
+            }
+
+            // Add Price Lines (OR-high, OR-low, Entry, SL, Zone 1, Zone 2, Target 3)
+            const plines = [
+                [b.or_high, '#a855f7', 'OR-high', 1],
+                [b.or_low, '#a855f7', 'OR-low', 1],
+                [c.entry, '#38bdf8', `ENTRY ${c.entry}`, 2],
+                [c.stop_loss, '#f43f5e', `SL ${c.stop_loss}`, 2],
+                [c.zone1, '#f59e0b', `Zone 1 ${c.zone1}`, 1],
+                [c.zone2, '#10b981', `Zone 2 ${c.zone2}`, 1],
+                [c.target3, '#e2e8f0', `T3 ${c.target3}`, 1],
+            ];
+            plines.forEach(([px, clr, title, lw]) => {
+                if (!px) return;
+                orionIdxSeries.createPriceLine({ price: px, color: clr, lineWidth: lw, lineStyle: 2, axisLabelVisible: true, title });
+            });
+
+            if (c.signal_bar_epoch) {
+                orionIdxSeries.setMarkers([{
+                    time: c.signal_bar_epoch + 19800,
+                    position: isShort ? 'aboveBar' : 'belowBar',
+                    color: isShort ? '#f43f5e' : '#10b981',
+                    shape: isShort ? 'arrowDown' : 'arrowUp',
+                    text: `${c.side} ${c.entry} (${c.signal_time})`,
+                }]);
+            }
+            orionIdxChart.timeScale().fitContent();
+        }
+
+        function openOrionSearchStock() {
+            const inp = document.getElementById('orionSearchInput');
+            const sym = (inp?.value || '').trim().toUpperCase();
+            if (!sym) { showToast('Enter an F&O symbol (e.g. CUMMINSIND)'); return; }
+            openOrionStockModal(sym);
+        }
+
+        async function openOrionStockModal(symbol, tf = currentOrionModTf) {
+            if (!symbol) return;
+            currentOrionModSym = symbol.toUpperCase();
+            currentOrionModTf = tf;
+            const modal = document.getElementById('orionStockModal');
+            if (modal) modal.classList.remove('hidden');
+
+            ['1m', '3m', '5m', '15m', '30m', '1h'].forEach(t => {
+                const btn = document.getElementById(`orionModTf_${t}`);
+                if (!btn) return;
+                btn.className = (t === currentOrionModTf)
+                    ? 'orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-black bg-cyan-500 text-black'
+                    : 'orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-bold text-slate-300';
+            });
+
+            document.getElementById('orionModSym').textContent = currentOrionModSym;
+            document.getElementById('orionModTradePill').textContent = 'Loading ORB + Pivots...';
+
+            try {
+                const res = await fetch(`/api/orion/stock-chart?symbol=${encodeURIComponent(currentOrionModSym)}&tf=${encodeURIComponent(currentOrionModTf)}`);
+                const json = await res.json();
+                if (json.status === 'success') {
+                    currentOrionModData = json;
+                    renderOrionStockModal(json);
+                    startOrionModCountdown();
+                } else {
+                    showToast('❌ ' + (json.message || 'Chart unavailable'));
+                }
+            } catch (e) {
+                showToast('❌ Error loading ORION chart.');
+            }
+        }
+
+        function switchOrionModalTf(tf) {
+            openOrionStockModal(currentOrionModSym, tf);
+        }
+
+        function closeOrionStockModal() {
+            if (orionReplayTimer) { clearInterval(orionReplayTimer); orionReplayTimer = null; }
+            if (orionModTickTimer) { clearInterval(orionModTickTimer); orionModTickTimer = null; }
+            document.getElementById('orionStockModal')?.classList.add('hidden');
+        }
+
+        function startOrionModCountdown() {
+            if (orionModTickTimer) clearInterval(orionModTickTimer);
+            orionModTickVal = 27;
+            const el = document.getElementById('orionModTick');
+            orionModTickTimer = setInterval(() => {
+                orionModTickVal--;
+                if (orionModTickVal <= 0) {
+                    orionModTickVal = 27;
+                    if (!document.getElementById('orionStockModal')?.classList.contains('hidden')) {
+                        openOrionStockModal(currentOrionModSym, currentOrionModTf);
+                    }
+                }
+                if (el) el.textContent = `⏱️ ${orionModTickVal}s`;
+            }, 1000);
+        }
+
+        function toggleOrionModOpt(which) {
+            if (which === 'levels') {
+                orionModShowLevels = !orionModShowLevels;
+                document.getElementById('orionOptBtn_levels').className = orionModShowLevels
+                    ? 'px-2.5 py-1 rounded-lg font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    : 'px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-slate-400 border border-slate-700';
+            } else if (which === 'indicators') {
+                orionModShowInd = !orionModShowInd;
+                document.getElementById('orionOptBtn_indicators').className = orionModShowInd
+                    ? 'px-2.5 py-1 rounded-lg font-bold bg-violet-500/20 text-violet-300 border border-violet-500/40'
+                    : 'px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-slate-400 border border-slate-700';
+            }
+            if (currentOrionModData) renderOrionStockModal(currentOrionModData);
+        }
+
+        function toggleOrionModDrawer(mode) {
+            const dr = document.getElementById('orionModDrawer');
+            if (!dr || !currentOrionModData) return;
+            if (dr.dataset.mode === mode && !dr.classList.contains('hidden')) {
+                dr.classList.add('hidden');
+                return;
+            }
+            dr.dataset.mode = mode;
+            dr.classList.remove('hidden');
+            const d = currentOrionModData;
+            const tb = d.trade_box || {};
+            const o = d.option || {};
+            if (mode === 'oi') {
+                dr.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-3">
+                    <div><strong class="text-white">⚡ OI Pulse &amp; Structure:</strong> ${d.oi_buildup} (OI Chg ${d.oi_chg_pct >= 0 ? '+' : ''}${d.oi_chg_pct}%)</div>
+                    <div><strong class="text-cyan-300">Active Option:</strong> ${o.contract} ${o.ltp ? `@ ₹${o.ltp}` : ''} (Lot ${o.lot_size})</div>
+                </div>`;
+            } else if (mode === 'calc') {
+                const riskPerShare = Math.max(0.5, Math.abs((tb.entry || 0) - (tb.sl || 0))).toFixed(2);
+                const qty1k = Math.max(1, Math.floor(1000 / riskPerShare));
+                const qty5k = Math.max(1, Math.floor(5000 / riskPerShare));
+                dr.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono">
+                    <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">Setup: <strong class="text-white">${tb.side} @ ₹${tb.entry}</strong> | SL ₹${tb.sl} | Target ₹${tb.target}</div>
+                    <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">Risk/Share: <strong class="text-rose-300">₹${riskPerShare}</strong> | For ₹1,000 Risk: <strong class="text-emerald-300">${qty1k} Qty</strong></div>
+                    <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">For ₹5,000 Risk: <strong class="text-emerald-300">${qty5k} Qty</strong> | F&amp;O Lot: <strong class="text-cyan-300">${o.lot_size}</strong></div>
+                </div>`;
+            } else {
+                dr.innerHTML = `<div class="space-y-1 text-slate-300">
+                    <div><strong class="text-white">📘 ORION ORB + 09:16 Rulebook:</strong></div>
+                    <div>1. <strong>ORB H / ORB L</strong> marks the first 15m Opening Range. Buy above ORB H or Short below ORB L on candle close.</div>
+                    <div>2. <strong>Open Volume Power (OVP ≥ 2x)</strong> confirms institutional participation in the 09:15–09:17 window rather than thin retail spikes.</div>
+                    <div>3. Always respect the <strong>Pivot (P)</strong> &amp; <strong>SHORT ZONE</strong> bands; lock partial profits at R:R 1:1.5 and trail SL to entry.</div>
+                </div>`;
+            }
+        }
+
+        function renderOrionStockModal(d, sliceLen = null) {
+            document.getElementById('orionModSym').textContent = d.symbol;
+            document.getElementById('orionModStr').textContent = d.strength_tag;
+            document.getElementById('orionModDir').textContent = d.direction === 'UP' ? '▲ UP' : '▼ DOWN';
+            document.getElementById('orionModDir').className = d.direction === 'UP'
+                ? 'px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/20 text-emerald-300'
+                : 'px-2 py-0.5 rounded text-[10px] font-black bg-rose-500/20 text-rose-300';
+            document.getElementById('orionModSec').textContent = d.sector;
+            document.getElementById('orionModPrice').textContent = `₹${d.cmp}`;
+            const chgEl = document.getElementById('orionModChg');
+            chgEl.textContent = `${d.chg_pct >= 0 ? '▲ +' : '▼ '}${d.chg_pct}%`;
+            chgEl.className = `text-xs font-bold mono ml-1 ${d.chg_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+            const tb = d.trade_box || {};
+            const o = d.option || {};
+            document.getElementById('orionModTradePill').innerHTML =
+                `<span class="${tb.side === 'LONG' ? 'text-emerald-300' : 'text-rose-300'} font-black">${tb.side} | R:R ${tb.rr}</span> · Entry ₹${tb.entry} · SL ₹${tb.sl} · T ₹${tb.target} · <span class="text-cyan-300">${o.contract}</span>`;
+
+            const wrap = document.getElementById('orionModLwcContainer');
+            if (!wrap || typeof LightweightCharts === 'undefined') return;
+            wrap.innerHTML = '';
+            if (orionModChart) { try { orionModChart.remove(); } catch (_) {} }
+            orionModChart = LightweightCharts.createChart(wrap, {
+                width: wrap.clientWidth || 900,
+                height: 400,
+                layout: { background: { color: '#090d16' }, textColor: '#94a3b8' },
+                grid: { vertLines: { color: '#131c2e' }, horzLines: { color: '#131c2e' } },
+                timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#1e293b' },
+                rightPriceScale: { borderColor: '#1e293b' },
+            });
+            orionModSeries = orionModChart.addCandlestickSeries({
+                upColor: '#10b981', downColor: '#f43f5e',
+                borderUpColor: '#10b981', borderDownColor: '#f43f5e',
+                wickUpColor: '#10b981', wickDownColor: '#f43f5e',
+            });
+
+            const rawBars = (sliceLen ? d.bars.slice(0, sliceLen) : d.bars).map(b => ({ ...b, time: b.time + 19800 }));
+            orionModSeries.setData(rawBars);
+
+            orionModVolSeries = orionModChart.addHistogramSeries({
+                priceFormat: { type: 'volume' },
+                priceScaleId: '',
+                scaleMargins: { top: 0.82, bottom: 0 },
+            });
+            orionModVolSeries.setData(rawBars.map(b => ({
+                time: b.time,
+                value: b.volume,
+                color: b.close >= b.open ? 'rgba(16,185,129,0.35)' : 'rgba(244,63,94,0.35)',
+            })));
+
+            if (orionModShowInd) {
+                const maxT = rawBars.length ? rawBars[rawBars.length - 1].time : 9999999999;
+                if (d.ema20 && d.ema20.length) {
+                    orionModEmaSeries = orionModChart.addLineSeries({ color: '#38bdf8', lineWidth: 1.5, title: 'EMA20' });
+                    orionModEmaSeries.setData(d.ema20.map(x => ({ time: x.time + 19800, value: x.value })).filter(x => x.time <= maxT));
+                }
+                if (d.vwap && d.vwap.length) {
+                    orionModVwapSeries = orionModChart.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, lineStyle: 2, title: 'VWAP' });
+                    orionModVwapSeries.setData(d.vwap.map(x => ({ time: x.time + 19800, value: x.value })).filter(x => x.time <= maxT));
+                }
+            }
+
+            if (orionModShowLevels) {
+                const lv = d.levels || {};
+                [
+                    [lv.r1, '#60a5fa', `R1 ${lv.r1}`, 1],
+                    [lv.orb_high, '#3b82f6', `ORB H ${lv.orb_high}`, 2],
+                    [lv.pivot, '#f59e0b', `P ${lv.pivot}`, 2],
+                    [lv.orb_low, '#a855f7', `ORB L ${lv.orb_low}`, 2],
+                    [lv.short_zone_lower, '#ef4444', `SHORT ZONE ${lv.short_zone_lower}`, 1],
+                    [tb.target, '#10b981', `TARGET ${tb.target}`, 2],
+                    [tb.sl, '#f43f5e', `SL ${tb.sl}`, 1],
+                ].forEach(([px, clr, ttl, lw]) => {
+                    if (!px) return;
+                    orionModSeries.createPriceLine({ price: px, color: clr, lineWidth: lw, lineStyle: 2, axisLabelVisible: true, title: ttl });
+                });
+            }
+            orionModChart.timeScale().fitContent();
+        }
+
+        function replayOrionStock() {
+            if (!currentOrionModData || !currentOrionModData.bars || currentOrionModData.bars.length < 15) return;
+            if (orionReplayTimer) {
+                clearInterval(orionReplayTimer);
+                orionReplayTimer = null;
+                document.getElementById('orionModReplayBtn').textContent = '⏪ Replay';
+                renderOrionStockModal(currentOrionModData);
+                return;
+            }
+            let idx = Math.max(10, currentOrionModData.bars.length - 35);
+            const total = currentOrionModData.bars.length;
+            document.getElementById('orionModReplayBtn').textContent = '⏹️ Stop Replay';
+            orionReplayTimer = setInterval(() => {
+                idx++;
+                if (idx > total) {
+                    clearInterval(orionReplayTimer);
+                    orionReplayTimer = null;
+                    document.getElementById('orionModReplayBtn').textContent = '⏪ Replay';
+                    return;
+                }
+                renderOrionStockModal(currentOrionModData, idx);
+            }, 220);
+        }
+
+        function exportOrionCsv() {
+            if (!fullOrionData || !fullOrionData.all_leaders) {
+                showToast('Load ORION Scan first.');
+                return;
+            }
+            const rows = [['Symbol', 'Tier', 'Bias', 'CMP', 'Chg%', 'VolMult', 'OpenVolPower', 'Score', 'Conviction', 'SignalTimeIST', 'ConfirmedTimeIST', 'Gap%', 'Sector', 'DailyOI', 'OptionStrike', 'OptionLTP', 'LotCost']];
+            fullOrionData.all_leaders.forEach(x => {
+                const o = x.option || {};
+                rows.push([x.symbol, x.tier, x.bias, x.cmp, x.chg_pct, x.vol_mult, x.ovp, x.score, x.conviction, x.signal_time, x.confirmed_time, x.gap_pct, `"${x.sector}"`, `"${x.daily_buildup}"`, `"${o.strike_label}"`, o.ltp, o.lot_cost]);
+            });
+            const csv = rows.map(r => r.join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `orion_leaders_${fullOrionData.session_date || 'today'}.csv`;
+            a.click();
+            showToast('📥 Exported ORION Breakout Leaders CSV!');
+        }
+
+        async function dispatchOrionTelegram() {
+            try {
+                const res = await fetch('/api/orion/dispatch-telegram', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const json = await res.json();
+                if (json.status === 'success') showToast('✅ ORION Leaders pushed to Telegram!');
+                else showToast('❌ Telegram Error: ' + (json.message || 'Unknown error'));
+            } catch (e) {
+                showToast('❌ Network error dispatching ORION Telegram alert.');
+            }
+        }
 </script>
 
     <!-- GEOPOLITICAL WAR & US-IRAN MISSILE IMPACT MODAL -->
@@ -10680,6 +11602,64 @@ Strategy: Institutional Two-Way Systematic Execution`;
             </div>
             <div id="xrayBody" class="space-y-4 text-xs">
                 Loading live Angel One + 3M technical X-Ray...
+            </div>
+        </div>
+    </div>
+
+    <!-- ORION STOCK CHART MODAL (1m / 3m / 5m / 15m / 30m / 1H + ORB + Pivots + Replay) -->
+    <div id="orionStockModal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 hidden">
+        <div class="bg-slate-950 border border-cyan-500/30 rounded-3xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
+            <!-- Header Bar -->
+            <div class="px-5 py-3.5 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <h3 id="orionModSym" class="text-lg font-black text-white tracking-tight">--</h3>
+                    <span id="orionModStr" class="px-2 py-0.5 rounded text-[10px] font-black bg-slate-800 text-slate-300">--</span>
+                    <span id="orionModDir" class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/20 text-emerald-300">--</span>
+                    <span id="orionModSec" class="text-xs text-slate-400">--</span>
+                    <div class="flex items-center bg-slate-950 border border-slate-700 rounded-lg overflow-hidden ml-2">
+                        <input id="orionModSearch" type="text" placeholder="Search F&amp;O stock..." class="px-2.5 py-1 bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none w-36 uppercase font-mono" onkeydown="if(event.key==='Enter') openOrionStockModal(this.value.trim().toUpperCase())">
+                        <button onclick="openOrionStockModal(document.getElementById('orionModSearch').value.trim().toUpperCase())" class="px-2.5 py-1 bg-cyan-500/20 text-cyan-300 text-xs font-black">Open</button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="text-right mr-2">
+                        <span id="orionModPrice" class="text-base font-black text-white mono">₹--</span>
+                        <span id="orionModChg" class="text-xs font-bold mono ml-1">--%</span>
+                    </div>
+                    <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        <button onclick="switchOrionModalTf('1m')" id="orionModTf_1m" class="orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-black bg-cyan-500 text-black">1m</button>
+                        <button onclick="switchOrionModalTf('3m')" id="orionModTf_3m" class="orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-bold text-slate-300">3m</button>
+                        <button onclick="switchOrionModalTf('5m')" id="orionModTf_5m" class="orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-bold text-slate-300">5m</button>
+                        <button onclick="switchOrionModalTf('15m')" id="orionModTf_15m" class="orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-bold text-slate-300">15m</button>
+                        <button onclick="switchOrionModalTf('30m')" id="orionModTf_30m" class="orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-bold text-slate-300">30m</button>
+                        <button onclick="switchOrionModalTf('1h')" id="orionModTf_1h" class="orion-mod-tf px-2 py-1 rounded-lg text-[11px] font-bold text-slate-300">1H</button>
+                    </div>
+                    <button onclick="closeOrionStockModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center font-bold">✕</button>
+                </div>
+            </div>
+
+            <!-- Overlay Toolbar + Trade Box Strip -->
+            <div class="px-5 py-2.5 border-b border-slate-800/80 bg-slate-950 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button onclick="toggleOrionModOpt('levels')" id="orionOptBtn_levels" class="px-2.5 py-1 rounded-lg font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">📌 Levels (ORB / Pivot)</button>
+                    <button onclick="toggleOrionModOpt('indicators')" id="orionOptBtn_indicators" class="px-2.5 py-1 rounded-lg font-bold bg-violet-500/20 text-violet-300 border border-violet-500/40">📊 EMA20 + VWAP</button>
+                    <button onclick="toggleOrionModDrawer('oi')" class="px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-amber-300 border border-slate-700">⚡ OI Pulse</button>
+                    <button onclick="toggleOrionModDrawer('calc')" class="px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-emerald-300 border border-slate-700">🧮 Calculator</button>
+                    <button onclick="toggleOrionModDrawer('guide')" class="px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-700">📘 ORB Guide</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="orionModTradePill" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 font-mono text-slate-200">--</span>
+                    <button onclick="replayOrionStock()" id="orionModReplayBtn" class="px-3 py-1 rounded-lg font-black bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40">⏪ Replay</button>
+                    <span id="orionModTick" class="px-2 py-1 rounded-lg bg-slate-900 text-emerald-400 font-mono border border-slate-800">⏱️ 27s</span>
+                </div>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-4 overflow-y-auto space-y-3 flex-1">
+                <div id="orionModLwcWrap" style="position:relative;height:400px;border:1px solid #1e293b;border-radius:14px;background:#090d16;overflow:hidden;">
+                    <div id="orionModLwcContainer" style="width:100%;height:100%;"></div>
+                </div>
+                <div id="orionModDrawer" class="hidden rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-300"></div>
             </div>
         </div>
     </div>
@@ -12646,6 +13626,100 @@ async def bb_squeeze_dispatch_telegram_endpoint(request: Request):
         resp = requests.post(tg_url, json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"}, timeout=10)
         if resp.status_code == 200:
             return {"status": "success", "message": "Dispatched BB Squeeze alerts!"}
+        return {"status": "error", "message": f"Telegram API error {resp.status_code}: {resp.text}"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+# =====================================================================
+# 🔭 ORION SCAN API ROUTES (09:16 Morning Leaders + 5m Index Scanner)
+# =====================================================================
+@app.get("/api/orion/scan")
+async def orion_scan_endpoint(force: int = 0):
+    try:
+        universe = get_universe_pro_data()
+        return scan_orion_universe(
+            universe,
+            resolve_option_fn=resolve_stock_option_contract,
+            get_batch_quotes_fn=get_batch_stock_quotes,
+            force=(force == 1),
+        )
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/orion/index-scanner")
+async def orion_index_scanner_endpoint(instrument: str = "NIFTY", force: int = 0):
+    try:
+        return get_orion_index_scanner(
+            instrument=instrument,
+            nifty_opt_fn=get_nifty_option_quote,
+            force=(force == 1),
+        )
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/orion/stock-chart")
+async def orion_stock_chart_endpoint(symbol: str = "CUMMINSIND", tf: str = "1m"):
+    try:
+        universe = get_universe_pro_data()
+        return get_orion_stock_chart(
+            symbol=symbol,
+            tf=tf,
+            universe=universe,
+            resolve_option_fn=resolve_stock_option_contract,
+        )
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/orion/dispatch-telegram")
+async def orion_dispatch_telegram_endpoint(request: Request):
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    token = data.get("bot_token") or DEFAULT_TG_TOKEN
+    chat_id = data.get("chat_id") or DEFAULT_TG_CHAT_ID
+    if not token or not chat_id:
+        return {"status": "error", "message": "Telegram credentials not configured."}
+
+    try:
+        universe = get_universe_pro_data()
+        res = scan_orion_universe(
+            universe,
+            resolve_option_fn=resolve_stock_option_contract,
+            get_batch_quotes_fn=get_batch_stock_quotes,
+            force=False,
+        )
+        explosive = (res.get("tiers", {}).get("explosive") or [])[:5]
+        strong = (res.get("tiers", {}).get("strong") or [])[:4]
+        lines = [
+            f"🔭 <b>ORION 09:16 BREAKOUT LEADERS ({res.get('session_date')})</b>",
+            f"<i>{res.get('window_status')} • Scanned {res.get('scanned')} F&O</i>\n",
+        ]
+        if explosive:
+            lines.append("<b>💥 EXPLOSIVE LEADERS:</b>")
+            for x in explosive:
+                o = x["option"]
+                lines.append(
+                    f"💥 <b>{x['symbol']}</b> ₹{x['cmp']} ({x['chg_pct']:+}%) • <b>{x['vol_mult']}x Vol</b> • Score {x['score']}\n"
+                    f"   🕒 Signal {x['signal_time']} → Confirmed <b>{x['confirmed_time']} IST</b>\n"
+                    f"   {x['verdict']} • 🎯 {o['strike_label']} @ ₹{o['ltp']} = ₹{o['lot_cost']:,}/lot"
+                )
+        if strong:
+            lines.append("\n<b>🔥 STRONG LEADERS:</b>")
+            for x in strong:
+                o = x["option"]
+                lines.append(
+                    f"🔥 <b>{x['symbol']}</b> ₹{x['cmp']} ({x['chg_pct']:+}%) • {x['vol_mult']}x • 🕒 {x['signal_time']}→{x['confirmed_time']} • 🎯 {o['strike_label']}"
+                )
+        msg = "\n".join(lines)
+        tg_url = f"https://api.telegram.org/bot{token}/sendMessage"
+        resp = requests.post(tg_url, json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"}, timeout=10)
+        if resp.status_code == 200:
+            return {"status": "success", "message": "ORION Breakout Leaders pushed to Telegram!"}
         return {"status": "error", "message": f"Telegram API error {resp.status_code}: {resp.text}"}
     except Exception as e:
         return {"status": "error", "message": str(e)}
